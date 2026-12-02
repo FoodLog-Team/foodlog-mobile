@@ -1,4 +1,4 @@
-import { apiRequest, buildUrl, setAccessTokenProvider } from "../client";
+import { apiRequest, buildUrl, setSessionHandlers } from "../client";
 import { ApiError } from "../errors";
 
 const BASE_URL = "http://test.local/api";
@@ -16,12 +16,36 @@ beforeEach(() => {
   process.env.EXPO_PUBLIC_API_URL = `${BASE_URL}/`;
   fetchMock = jest.fn();
   globalThis.fetch = fetchMock;
-  setAccessTokenProvider(null);
+  setSessionHandlers(null);
 });
 
 afterEach(() => {
   jest.useRealTimers();
 });
+
+/** Registers session handlers around a mutable token, like the auth feature does. */
+function startSession(initialToken: string | null, refresh?: () => Promise<string | null>) {
+  const session = {
+    token: initialToken,
+    refreshAccessToken: jest.fn(async () => {
+      const next = refresh ? await refresh() : "fresh-token";
+      session.token = next;
+      return next;
+    }),
+  };
+  setSessionHandlers({
+    getAccessToken: async () => session.token,
+    refreshAccessToken: session.refreshAccessToken,
+  });
+  return session;
+}
+
+function authHeader(callIndex: number): string | undefined {
+  const init = fetchMock.mock.calls[callIndex][1] as RequestInit & {
+    headers: Record<string, string>;
+  };
+  return init.headers.Authorization;
+}
 
 function lastRequest(): { url: string; init: RequestInit & { headers: Record<string, string> } } {
   const [url, init] = fetchMock.mock.calls.at(-1) as [
@@ -58,7 +82,7 @@ describe("apiRequest", () => {
   });
 
   it("attaches the access token from the registered provider", async () => {
-    setAccessTokenProvider(async () => "token-123");
+    startSession("token-123");
     fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
 
     await expect(apiRequest("/auth/logout-all", { method: "POST" })).resolves.toBeUndefined();
@@ -66,7 +90,7 @@ describe("apiRequest", () => {
   });
 
   it("omits the token when authenticated is false", async () => {
-    setAccessTokenProvider(async () => "token-123");
+    startSession("token-123");
     fetchMock.mockResolvedValue(jsonResponse({}));
 
     await apiRequest("/auth/register", { method: "POST", body: {}, authenticated: false });
@@ -171,3 +195,113 @@ describe("apiRequest", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe("cookies and token refresh", () => {
+  it("sends credentials so the native cookie store handles the refresh cookie", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({}));
+
+    await apiRequest("/auth/refresh", { method: "POST", authenticated: false });
+
+    expect(lastRequest().init.credentials).toBe("include");
+  });
+
+  it("refreshes once on a 401 and retries the request with the new token", async () => {
+    const session = startSession("expired");
+    fetchMock
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(jsonResponse({ ok: true }));
+
+    await expect(apiRequest("/meals/1")).resolves.toEqual({ ok: true });
+
+    expect(session.refreshAccessToken).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(authHeader(0)).toBe("Bearer expired");
+    expect(authHeader(1)).toBe("Bearer fresh-token");
+  });
+
+  it("shares one refresh between concurrent 401s", async () => {
+    let finishRefresh: (token: string) => void = () => {};
+    const session = startSession(
+      "expired",
+      () => new Promise<string>((resolve) => (finishRefresh = resolve)),
+    );
+    fetchMock.mockImplementation(async (_url: string, init: { headers: Record<string, string> }) =>
+      init.headers.Authorization === "Bearer expired"
+        ? new Response(null, { status: 401 })
+        : jsonResponse({ ok: true }),
+    );
+
+    const requests = Promise.all([apiRequest("/meals/1"), apiRequest("/meals/2")]);
+    await waitFor(() => session.refreshAccessToken.mock.calls.length === 1);
+    finishRefresh("fresh-token");
+
+    await expect(requests).resolves.toEqual([{ ok: true }, { ok: true }]);
+    expect(session.refreshAccessToken).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries without refreshing when another request already refreshed the token", async () => {
+    const session = startSession("expired");
+    fetchMock.mockImplementationOnce(async () => {
+      session.token = "refreshed-elsewhere";
+      return new Response(null, { status: 401 });
+    });
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true }));
+
+    await apiRequest("/meals/1");
+
+    expect(session.refreshAccessToken).not.toHaveBeenCalled();
+    expect(authHeader(1)).toBe("Bearer refreshed-elsewhere");
+  });
+
+  it("throws the 401 when the session is over (refresh resolves null)", async () => {
+    const session = startSession("expired", async () => null);
+    fetchMock.mockResolvedValue(new Response(null, { status: 401 }));
+
+    await expect(apiRequest("/meals/1")).rejects.toMatchObject({ kind: "http", status: 401 });
+    expect(session.refreshAccessToken).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries only once: a 401 on the retry is thrown without another refresh", async () => {
+    const session = startSession("expired");
+    fetchMock.mockResolvedValue(new Response(null, { status: 401 }));
+
+    await expect(apiRequest("/meals/1")).rejects.toMatchObject({ status: 401 });
+    expect(session.refreshAccessToken).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("passes a refresh network error through", async () => {
+    startSession("expired", async () => {
+      throw new ApiError({ kind: "network", message: "offline" });
+    });
+    fetchMock.mockResolvedValue(new Response(null, { status: 401 }));
+
+    await expect(apiRequest("/meals/1")).rejects.toMatchObject({ kind: "network" });
+  });
+
+  it("never refreshes for unauthenticated requests", async () => {
+    const session = startSession("token-123");
+    fetchMock.mockResolvedValue(jsonResponse({ message: "Wrong email or password" }, 401));
+
+    await expect(
+      apiRequest("/auth/login", { method: "POST", body: {}, authenticated: false }),
+    ).rejects.toMatchObject({ status: 401, message: "Wrong email or password" });
+    expect(session.refreshAccessToken).not.toHaveBeenCalled();
+  });
+
+  it("does not refresh when no token was sent", async () => {
+    const session = startSession(null);
+    fetchMock.mockResolvedValue(new Response(null, { status: 401 }));
+
+    await expect(apiRequest("/meals/1")).rejects.toMatchObject({ status: 401 });
+    expect(session.refreshAccessToken).not.toHaveBeenCalled();
+  });
+});
+
+async function waitFor(condition: () => boolean): Promise<void> {
+  for (let i = 0; i < 50 && !condition(); i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  expect(condition()).toBe(true);
+}

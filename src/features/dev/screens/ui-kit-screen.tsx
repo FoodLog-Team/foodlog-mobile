@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { useState, type ReactNode } from "react";
+import { useState, type ComponentType, type ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -33,6 +33,16 @@ const textVariants: TextVariant[] = [
 
 const buttonVariants: ButtonVariant[] = ["primary", "secondary", "ghost", "danger"];
 
+// Development-only session tools. In production builds Metro replaces `__DEV__` with `false`
+// and drops this `require`, so the module is not in the bundle. Never import it statically.
+const SessionDebugPanel: ComponentType | null = __DEV__
+  ? // eslint-disable-next-line @typescript-eslint/no-require-imports
+    (require("@/features/auth/dev/session-debug-panel") as SessionDebugPanelModule)
+      .SessionDebugPanel
+  : null;
+
+type SessionDebugPanelModule = typeof import("@/features/auth/dev/session-debug-panel");
+
 /**
  * Developer-only gallery of every design-system component and state, for side-by-side
  * comparison with the Figma UI kit on a real device. Reachable only in dev builds.
@@ -52,6 +62,12 @@ export function UiKitScreen() {
         <AppHeader variant="back" onBackPress={() => router.back()} />
       </View>
       <ScrollView contentContainerClassName="gap-8 px-screen pb-10 pt-4">
+        {SessionDebugPanel ? (
+          <Section title="Session">
+            <SessionDebugPanel />
+          </Section>
+        ) : null}
+
         <Section title="App header">
           <AppHeader variant="menu" onMenuPress={() => {}} />
           <AppHeader variant="back" onBackPress={() => {}} onClosePress={() => {}} />
