@@ -2,25 +2,27 @@
 
 Each step is its own branch from `develop` and its own pull request. The order follows the dependencies between features.
 
-Endpoints are from `foodlog-backend` (`develop` at commit `36a9788`), relative to `EXPO_PUBLIC_API_URL` (which includes `/api`).
+Endpoints are from `foodlog-backend` `origin/develop` at commit `5a69a33` (read-only audit, 2026-12-01). They're relative to `EXPO_PUBLIC_API_URL`, which includes `/api`. All endpoints except `/auth/*` need `Authorization: Bearer <accessToken>`.
 
 ## Backend status
 
-| Needed by the app                                        | Backend today                                                                                                                     |
-| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Register, login                                          | `POST /auth/register`, `POST /auth/login` ✅                                                                                      |
-| Refresh session                                          | `POST /auth/refresh` ⚠️ refresh token only via `HttpOnly` cookie (see ARCHITECTURE.md)                                            |
-| Logout                                                   | `POST /auth/logout`, `POST /auth/logout-all` ✅                                                                                   |
-| Create / update nutrition profile                        | `POST /nutrition-profile`, `PATCH /nutrition-profile` ✅                                                                          |
-| Read nutrition profile (to know if onboarding is done)   | ❌ no `GET` endpoint                                                                                                              |
-| Target recommendations, current target, custom target    | `POST /nutrition-target/recommendations`, `GET /nutrition-target`, `PUT /nutrition-target/custom` ✅                              |
-| Upload meal photos for analysis                          | `POST /meals` (multipart: `photo1`, optional `photo2`, `plateSize` = SMALL/MEDIUM/LARGE) → `{ id, analysisStatus, createdAt }` ✅ |
-| Read analysis result (status, detected items, nutrition) | ❌ not available: analysis is asynchronous (PENDING → PROCESSING → COMPLETED/FAILED) and there is no read endpoint                |
-| Edit detected items and weights, save the meal           | ❌                                                                                                                                |
-| Delete a meal                                            | ❌                                                                                                                                |
-| List meals for a day, daily totals                       | ❌                                                                                                                                |
+| Needed by the app                                                               | Backend today                                                                                                                                                                                |
+| ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Register, login                                                                 | `POST /auth/register`, `POST /auth/login` → `{ accessToken }` ✅                                                                                                                             |
+| Refresh session                                                                 | `POST /auth/refresh` ⚠️ refresh token only via `HttpOnly` cookie (see ARCHITECTURE.md)                                                                                                       |
+| Logout                                                                          | `POST /auth/logout`, `POST /auth/logout-all` ✅                                                                                                                                              |
+| Create / update nutrition profile                                               | `POST /nutrition-profile`, `PATCH /nutrition-profile` ✅                                                                                                                                     |
+| Read nutrition profile (to know if onboarding is done, prefill profile editing) | ❌ no `GET` endpoint                                                                                                                                                                         |
+| Target recommendations, current target, custom target                           | `POST /nutrition-target/recommendations`, `GET /nutrition-target`, `PUT /nutrition-target/custom` ✅ (custom kcal is derived from macros)                                                    |
+| Upload meal photos for analysis                                                 | `POST /meals` (multipart `photo1`, optional `photo2`, `plateSize` SMALL/MEDIUM/LARGE) → 202 `{ id, analysisStatus, createdAt }` ✅                                                           |
+| Read analysis result                                                            | `GET /meals/{id}` → `{ id, status, processingError, grams, aiConfidence, total, items[] }` ✅. Asynchronous, so poll until COMPLETED or FAILED                                               |
+| Edit detected items                                                             | add `POST /meals/{id}/products`, rename `PUT …/products/{pid}/name`, weight `PUT …/products/{pid}/weight`, nutrition `PATCH …/products/{pid}/nutrition`, delete `DELETE …/products/{pid}` ✅ |
+| Delete a meal                                                                   | `DELETE /meals/{id}` ✅                                                                                                                                                                      |
+| List meals for a day, daily totals (diary, dashboard, history)                  | ❌                                                                                                                                                                                           |
+| Meal name / meal type (Breakfast, Lunch…), plate type, meal photo URLs          | ❌ not in the API (all shown in Figma)                                                                                                                                                       |
+| Activity levels                                                                 | ⚠️ backend has 5 (`SEDENTARY` … `EXTRA_ACTIVE`), Figma shows 4 cards                                                                                                                         |
 
-The ❌ rows block steps 5–8. Agree on their request and response formats with the backend team before starting those steps. Don't build against guessed endpoints.
+The ❌ rows block the diary, dashboard, history and the onboarding gate. Agree on their request and response formats with the backend team before building those screens. Don't build against guessed endpoints.
 
 ## Steps
 
@@ -35,12 +37,11 @@ Depends on the foundation (done) and a decision on the refresh-token transport.
 - Shared UI components the forms need: text field, button, form error.
 - Tests: API functions, form validation, protected-route redirect.
 
-### 2. Design system pass (can run in parallel with step 1)
+### 2. Design system pass (in progress: `feature/design-system`)
 
-Depends on access to the Figma file.
-
-- Reconcile `colors.js` with Figma and add the typography, spacing and radius scales to `tailwind.config.js`.
-- Build the shared components the screens repeat, such as button, text field, card, and loading, empty and error views.
+- Done: Figma tokens (colors, type scale, radii, sizes), fonts, icons, the `src/shared/ui` kit and the dev-only `/ui-kit` gallery. See ARCHITECTURE.md, "Theme and design tokens".
+- Done: the app shell. That's the drawer navigation (`src/features/app-shell`, a full-screen menu with Scan food, Food Diary and Profile, plus the support email; no language switch) and `AppHeader` (logo + burger, or back + close). The three destinations are placeholders until their features are built.
+- Open with the designer: the values tagged [U] in `src/shared/theme/tokens.js`.
 
 ### 3. Profile onboarding
 

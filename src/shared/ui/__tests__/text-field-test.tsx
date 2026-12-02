@@ -1,0 +1,75 @@
+import { fireEvent, render, screen } from "@testing-library/react-native";
+
+import { TextField } from "../text-field";
+
+describe("TextField", () => {
+  it("labels the input and forwards text changes", async () => {
+    const onChangeText = jest.fn();
+    await render(<TextField label="Email" value="" onChangeText={onChangeText} />);
+
+    await fireEvent.changeText(screen.getByLabelText("Email"), "user@example.com");
+
+    expect(onChangeText).toHaveBeenCalledWith("user@example.com");
+  });
+
+  it("shows helper text, and the error instead of it when there is one", async () => {
+    const { rerender } = await render(
+      <TextField label="Password" value="" helperText="At least 8 characters." />,
+    );
+    expect(screen.getByText("At least 8 characters.")).toBeOnTheScreen();
+
+    await rerender(
+      <TextField
+        label="Password"
+        value=""
+        helperText="At least 8 characters."
+        error="Incorrect password."
+      />,
+    );
+
+    expect(screen.getByText("Incorrect password.")).toBeOnTheScreen();
+    expect(screen.queryByText("At least 8 characters.")).not.toBeOnTheScreen();
+    expect(screen.getByLabelText("Password")).toHaveProp(
+      "accessibilityHint",
+      "Incorrect password.",
+    );
+  });
+
+  it("toggles password visibility", async () => {
+    await render(<TextField label="Password" value="Secret#123" secureTextEntry />);
+    const input = screen.getByLabelText("Password");
+
+    expect(input).toHaveProp("secureTextEntry", true);
+
+    await fireEvent.press(screen.getByRole("button", { name: "Show password" }));
+    expect(screen.getByLabelText("Password")).toHaveProp("secureTextEntry", false);
+
+    await fireEvent.press(screen.getByRole("button", { name: "Hide password" }));
+    expect(screen.getByLabelText("Password")).toHaveProp("secureTextEntry", true);
+  });
+
+  it("shows the unit suffix", async () => {
+    await render(<TextField label="Weight" value="72" suffix="kg" />);
+
+    expect(screen.getByText("kg")).toBeOnTheScreen();
+  });
+
+  it("is not editable when disabled", async () => {
+    await render(<TextField label="Email" value="a@b.c" disabled />);
+
+    expect(screen.getByLabelText("Email")).toHaveProp("editable", false);
+  });
+
+  it("calls focus and blur handlers", async () => {
+    const onFocus = jest.fn();
+    const onBlur = jest.fn();
+    await render(<TextField label="Email" value="" onFocus={onFocus} onBlur={onBlur} />);
+    const input = screen.getByLabelText("Email");
+
+    await fireEvent(input, "focus");
+    await fireEvent(input, "blur");
+
+    expect(onFocus).toHaveBeenCalledTimes(1);
+    expect(onBlur).toHaveBeenCalledTimes(1);
+  });
+});
