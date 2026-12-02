@@ -28,7 +28,7 @@ src/
     config/         Public env config (EXPO_PUBLIC_*)
     providers/      App-wide providers
     storage/        Secure token storage
-    theme/          Design tokens (colors.js feeds tailwind.config.js)
+    theme/          Design tokens (tokens.js feeds tailwind.config.js), fonts, theme hooks
     ui/             Reusable presentational components
 ```
 
@@ -39,10 +39,12 @@ Create a feature folder's subfolders only when they get their first file. No emp
 - File names: kebab-case (`meal-card.tsx`). Components and types: PascalCase. Hooks: `useX`.
 - Imports: use the `@/` alias for `src/`; relative imports only inside the same folder tree.
 - Named exports, except route files (Expo Router needs default exports).
-- Style with NativeWind classes and the token colors (`bg-background dark:bg-background-dark`). No hardcoded hex values in components. If a value is needed in JS, import `palette` from `@/shared/theme/colors`.
-- Every color class needs its `dark:` pair. The app follows the system light/dark setting.
+- Style with NativeWind classes and semantic token names only (`bg-background`, `text-content-secondary`, `border-line`, `bg-primary`). No hex values, primitives or `dark:` classes in components. If a color is needed in JS, use `useThemeColors()` from `@/shared/theme/theme`.
+- The app is light-only for now (Figma has no dark palette). Dark mode is added later in `src/shared/theme` without changing components; see docs/ARCHITECTURE.md, "Theme and design tokens".
+- Text goes through `AppText` (`variant` + `tone`), so every text uses the Figma type scale and fonts. Reuse `src/shared/ui` components before writing new ones.
+- NativeWind runs with `inlineRem: 16`, so Tailwind's scale equals Figma pixels (`p-4` = 16). Prefer the named sizes `px-screen`, `h-control`, `rounded-control`.
 - All user-facing text is English.
-- Touch targets are at least 44pt (`min-h-11`). Set `accessibilityRole` on headers and buttons.
+- Touch targets are at least 44pt (`min-h-control`). Set `accessibilityRole` on headers and buttons.
 - Don't add a dependency without checking it works in Expo Go on SDK 58. Install with `npx expo install`.
 
 ## API integration

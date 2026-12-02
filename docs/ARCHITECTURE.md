@@ -71,18 +71,22 @@ Expo Router with file-based routes in `src/app/`. Route files only connect a URL
 export { HistoryScreen as default } from "@/features/history/screens/history-screen";
 ```
 
-Planned navigation structure (to be confirmed against the Figma design):
+Planned navigation structure. It follows the Figma design, which uses a **full-screen drawer menu** (logo + close, then Scan food, Food Diary and Profile, then "Need help?"), not tabs:
 
 ```
 src/app/
-  _layout.tsx             Root: providers, error boundary, session gate
-  (auth)/                 Public routes: login, register
-  (onboarding)/           Profile and goals setup after first sign-up
-  (app)/                  Signed-in routes
-    _layout.tsx           Tabs: Today (dashboard), History, Profile
-    meal/new.tsx          Photo capture and analysis flow (modal stack)
-    meal/[id].tsx         Meal details and editing
+  _layout.tsx               Root: fonts, theme variables, providers, error boundary, session gate
+  (auth)/                   Public routes: email-first sign-in / registration
+  (onboarding)/             Profile and goals setup after first sign-up
+  (app)/                    Signed-in routes
+    _layout.tsx             Stack
+    (drawer)/_layout.tsx    Drawer: index (Scan food home), diary, profile
+    scan/…                  Photo → plate size → result → edit (modal stack, back + close)
+    meals/[id]…             Meal details and editing
+  (dev)/ui-kit.tsx          Design-system gallery, only in development builds (__DEV__)
 ```
+
+The drawer uses Expo Router's `Drawer` (`expo-router/drawer`, which needs `@react-navigation/drawer` and `react-native-gesture-handler`), with `drawerStyle.width: "100%"` and custom content built from `DrawerItem`. The shell lives in `src/features/app-shell`: `AppDrawer` (navigator options and the connection to the menu), `DrawerMenu` (presentational, tested) and placeholder screens for destinations not built yet. The root layout wraps the app in `GestureHandlerRootView` for the drawer's gestures. Screens draw their own `AppHeader` (from `src/shared/ui`), so navigator headers are off. Out of MVP scope, even though Figma shows them: Apple/Google sign-in, the Language (EN/UA) switch and guest mode.
 
 Access control uses Expo Router's protected routes (`Stack.Protected`) with the session state from `auth`, instead of redirecting inside each screen. Typed routes (`experiments.typedRoutes`) are enabled, so `href` values are type-checked.
 
@@ -164,10 +168,16 @@ Online detection (`onlineManager`) isn't set up because it needs `expo-network`.
 
 ## Theme and design tokens
 
-- `src/shared/theme/colors.js` is the single source for colors, taken from the web app's CSS variables. `tailwind.config.js` generates a light class and a `-dark` variant for every token (`bg-surface dark:bg-surface-dark`).
-- The app follows the system color scheme (`userInterfaceStyle: "automatic"`).
-- Spacing, font sizes and radii use Tailwind's defaults for now. Note that NativeWind uses 14px per rem, so `text-base` is 14 and `p-4` is 14. When the Figma design is applied, extend `tailwind.config.js` with its scale instead of hardcoding values in components.
-- Shared UI components (`src/shared/ui`) are added when a second screen needs them. Right now there is `ErrorView`.
+Source: the Foodlog Figma UI kit. Every token in `tokens.js` is tagged [C] confirmed in Figma, [I] inferred from screenshots or [U] not designed yet, so open values can be corrected in one place.
+
+- **`src/shared/theme/tokens.js`** is the single source: color primitives, semantic color roles (`themes.light`), font families, the type scale, radii and layout sizes. It's CommonJS because `tailwind.config.js` requires it.
+- **Semantic colors only.** Components use role names (`bg-background`, `text-content-secondary`, `border-line`, `bg-primary`), never primitives or hex values. Tailwind maps each role to a CSS variable (`rgb(var(--color-background) / <alpha-value>)`). The root layout sets the variables with NativeWind's `vars()` (`themeStyles` in `theme.ts`). JS-only consumers (status bar, icons, spinners, SVG) use `useThemeColors()`.
+- **Light theme only for now** (`userInterfaceStyle: "light"`), because Figma has no dark palette. To add dark mode: add `themes.dark` to `tokens.js`, choose the theme in `useThemeName()` from `useColorScheme()`, and switch `app.json` back to `"automatic"`. Components don't change. Don't use `dark:` classes.
+- **Pixel scale:** `metro.config.js` sets NativeWind's `inlineRem: 16` (the default is 14), so the Tailwind scale matches Figma pixels: `p-4` = 16, `h-11` = 44. Named sizes: `px-screen` (16), `h-control` / `min-h-control` (44), `size-icon` (24), `rounded-control` (8), `rounded-media` (12).
+- **Typography:** Fredoka Bold (H1, logo), Nunito SemiBold (H2–H4) and Plus Jakarta Sans Medium/SemiBold (body, small, tab, button). They're loaded with `useFonts` in the root layout from per-weight `@expo-google-fonts/*` imports (`src/shared/theme/fonts.ts`). This works in Expo Go and bundles only the four weights used. Android ignores `fontWeight` for custom fonts, so each weight is its own family. Use `<AppText variant tone>`; it sets the family, size and line height together.
+- **Icons:** `src/shared/ui/icon.tsx` maps the Figma kit icon names to Iconoir glyphs (`iconoir-react-native` + `react-native-svg`). It's the only file that imports the icon library.
+- **Components** in `src/shared/ui`: `AppText`, `Button` (primary, secondary, ghost, danger; disabled and loading), `IconButton`, `TextField` (focus, filled, error, disabled, unit suffix, password toggle), `SelectableCard`, `PageIndicator`, `DrawerItem`, `Divider`, `Logo`, `Icon`, `LoadingView`, `EmptyView`, `ErrorView`. Feature-specific UI (calorie ring, macro bars, meal cards) is built with its screen.
+- **UI kit gallery:** in a dev build, open `/ui-kit` (linked from the start screen) to compare every component and state with the Figma kit on a device.
 
 ## Code sharing with the future web app
 

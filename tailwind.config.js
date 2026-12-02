@@ -1,13 +1,29 @@
-const { palette } = require("./src/shared/theme/colors");
+const { themes, fontFamily, typography, radius, layout } = require("./src/shared/theme/tokens");
 
 const toKebabCase = (name) => name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+const px = (value) => `${value}px`;
 
-// Every token becomes a light class plus a `-dark` variant, e.g.
-// `bg-background dark:bg-background-dark`, `text-on-accent dark:text-on-accent-dark`.
+// Semantic colors read CSS variables that the root layout sets from the active theme
+// (src/shared/theme/theme.ts), e.g. `bg-background`, `text-content-secondary`,
+// `border-line`. `<alpha-value>` keeps opacity modifiers such as `bg-primary/50` working.
 const colors = Object.fromEntries(
-  Object.keys(palette.light).map((name) => [
+  Object.keys(themes.light).map((name) => {
+    const key = toKebabCase(name);
+    return [key, `rgb(var(--color-${key}) / <alpha-value>)`];
+  }),
+);
+
+// `font-fredoka-bold`, `font-jakarta-medium`, ...
+const fontFamilies = Object.fromEntries(
+  Object.entries(fontFamily).map(([name, family]) => [toKebabCase(name), [family]]),
+);
+
+// `text-h1`, `text-body-secondary`, ... Size and line height only; the family comes
+// from the matching `font-*` class (see src/shared/ui/app-text.tsx).
+const fontSizes = Object.fromEntries(
+  Object.entries(typography).map(([name, style]) => [
     toKebabCase(name),
-    { DEFAULT: palette.light[name], dark: palette.dark[name] },
+    [px(style.fontSize), { lineHeight: px(style.lineHeight) }],
   ]),
 );
 
@@ -18,6 +34,17 @@ module.exports = {
   theme: {
     extend: {
       colors,
+      fontFamily: fontFamilies,
+      fontSize: fontSizes,
+      borderRadius: {
+        control: px(radius.control),
+        media: px(radius.media),
+      },
+      spacing: {
+        screen: px(layout.screen),
+        control: px(layout.control),
+        icon: px(layout.icon),
+      },
     },
   },
   plugins: [],

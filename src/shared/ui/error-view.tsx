@@ -1,4 +1,7 @@
-import { Pressable, Text, View } from "react-native";
+import { View } from "react-native";
+
+import { AppText } from "./app-text";
+import { Button } from "./button";
 
 interface ErrorViewProps {
   title?: string;
@@ -6,27 +9,21 @@ interface ErrorViewProps {
   onRetry?: () => void;
 }
 
-/** Full-screen error state with an optional retry action. */
+/**
+ * Full-screen error state with an optional retry action. Not designed in Figma yet [U]:
+ * built from kit tokens and components.
+ */
 export function ErrorView({ title = "Something went wrong", message, onRetry }: ErrorViewProps) {
   return (
-    <View className="flex-1 items-center justify-center gap-3 bg-background px-6 dark:bg-background-dark">
-      <Text
-        accessibilityRole="header"
-        className="text-center text-xl font-bold text-heading dark:text-heading-dark"
-      >
+    <View className="flex-1 items-center justify-center gap-3 bg-background px-screen">
+      <AppText variant="h3" accessibilityRole="header" className="text-center">
         {title}
-      </Text>
-      <Text className="text-center text-base text-body dark:text-body-dark">{message}</Text>
+      </AppText>
+      <AppText tone="contentSecondary" className="text-center">
+        {message}
+      </AppText>
       {onRetry ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={onRetry}
-          className="mt-3 min-h-11 justify-center rounded-xl bg-accent px-5 active:opacity-80 dark:bg-accent-dark"
-        >
-          <Text className="text-base font-semibold text-on-accent dark:text-on-accent-dark">
-            Try again
-          </Text>
-        </Pressable>
+        <Button label="Try again" onPress={onRetry} fullWidth={false} className="mt-3" />
       ) : null}
     </View>
   );
