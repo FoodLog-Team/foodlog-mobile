@@ -8,8 +8,8 @@ Endpoints are from `foodlog-backend` `origin/develop` at commit `5a69a33` (read-
 
 | Needed by the app                                                               | Backend today                                                                                                                                                                                |
 | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Register, login                                                                 | `POST /auth/register`, `POST /auth/login` → `{ accessToken }` ✅                                                                                                                             |
-| Refresh session                                                                 | `POST /auth/refresh` ⚠️ refresh token only via `HttpOnly` cookie (see ARCHITECTURE.md)                                                                                                       |
+| Register, login                                                                 | `POST /auth/register`, `POST /auth/login` → `{ accessToken }` ✅; `GET /auth/email-availability` → `{ available }` ✅ (does not normalize the email)                                         |
+| Refresh session                                                                 | `POST /auth/refresh` ⚠️ refresh token only via `HttpOnly` cookie; used through the native cookie store, device checks pending (see ARCHITECTURE.md)                                          |
 | Logout                                                                          | `POST /auth/logout`, `POST /auth/logout-all` ✅                                                                                                                                              |
 | Create / update nutrition profile                                               | `POST /nutrition-profile`, `PATCH /nutrition-profile` ✅                                                                                                                                     |
 | Read nutrition profile (to know if onboarding is done, prefill profile editing) | ❌ no `GET` endpoint                                                                                                                                                                         |
@@ -26,18 +26,13 @@ The ❌ rows block the diary, dashboard, history and the onboarding gate. Agree 
 
 ## Steps
 
-### 1. Auth: login, registration, session
+### 1. Auth: login, registration, session (built: `feature/auth`)
 
-Depends on the foundation (done) and a decision on the refresh-token transport.
+- Done: the Figma email-first flow (Welcome → email → availability check → login or create password), the "Log out?" confirmation opened from Profile, SecureStore session, `Stack.Protected` guards, single-flight token refresh with one retry, and tests (client refresh rules, API request shapes, validation, session provider, screens, route guards).
+- Open: device checks of the refresh cookie on Android and iOS (see ARCHITECTURE.md, "Cookies in React Native").
+- After registration the user lands on the app home; the onboarding gate comes with step 3.
 
-- Install React Hook Form and Zod (`npx expo install react-hook-form zod @hookform/resolvers`).
-- `features/auth`: API functions, a session context, login and register screens, and `setAccessTokenProvider` wiring.
-- Route groups `(auth)` and `(app)` with `Stack.Protected`.
-- Sign-out, plus handling a 401 (refresh once, then sign out).
-- Shared UI components the forms need: text field, button, form error.
-- Tests: API functions, form validation, protected-route redirect.
-
-### 2. Design system pass (in progress: `feature/design-system`)
+### 2. Design system pass (done: PR #3)
 
 - Done: Figma tokens (colors, type scale, radii, sizes), fonts, icons, the `src/shared/ui` kit and the dev-only `/ui-kit` gallery. See ARCHITECTURE.md, "Theme and design tokens".
 - Done: the app shell. That's the drawer navigation (`src/features/app-shell`, a full-screen menu with Scan food, Food Diary and Profile, plus the support email; no language switch) and `AppHeader` (logo + burger, or back + close). The three destinations are placeholders until their features are built.

@@ -76,7 +76,7 @@ Planned navigation structure. It follows the Figma design, which uses a **full-s
 ```
 src/app/
   _layout.tsx               Root: fonts, theme variables, providers, error boundary, session gate
-  (auth)/                   Public routes: email-first sign-in / registration
+  (auth)/                   Signed-out routes: index (Welcome), email, login, create-password
   (onboarding)/             Profile and goals setup after first sign-up
   (app)/                    Signed-in routes
     _layout.tsx             Stack
@@ -102,7 +102,8 @@ The client:
 
 - builds URLs from `EXPO_PUBLIC_API_URL` (which includes the backend's `/api` context path);
 - sends JSON bodies, or `FormData` for photo uploads;
-- adds `Authorization: Bearer <token>` from a provider that the auth feature registers (`setAccessTokenProvider`);
+- adds `Authorization: Bearer <token>` from the session handlers that the auth feature registers (`setSessionHandlers`), and on a 401 refreshes the token once and retries once (see "Authentication");
+- sends `credentials: "include"`, so the native cookie store handles the refresh cookie;
 - applies a timeout (30 seconds by default) and supports cancellation through `AbortSignal`;
 - turns every failure into an `ApiError`.
 
@@ -123,24 +124,41 @@ The parser handles the backend's actual formats, from `GlobalExceptionHandler`:
 
 ## Authentication
 
-What the backend does today (`JwtAuthenticationController`):
+Built in `src/features/auth`, following the Figma email-first flow: Welcome → email → `GET /auth/email-availability` → "Welcome back" (login) for a registered email or "Create a password" (registration) for a new one. Apple/Google sign-in and guest mode ("Skip") are out of the MVP.
 
-- `POST /auth/register` and `POST /auth/login` return `{ accessToken }` in the body. The access token is a JWT valid for 15 minutes.
-- The refresh token (30 days, rotated on every refresh) is sent only as an `HttpOnly`, `SameSite=Strict`, `Secure` cookie named `refresh_token_cookie` on path `/api/auth`. `POST /auth/refresh` reads it from that cookie.
+### Backend contract (verified against `foodlog-backend` `develop` `b13752b`, 2026-12-02)
 
-**Open issue: refreshing the session on mobile.** The cookie is designed for browsers. React Native's networking does keep cookies in the native cookie store, but that isn't a reliable or secure place to keep a 30-day credential:
+- `POST /auth/register` `{ email, password, confirmPassword }` → 201 `{ accessToken }`. `confirmPassword` is required; Figma has one password field, so the app sends the same value in both. 409 when the email is taken.
+- `POST /auth/login` `{ email, password }` → 200 `{ accessToken }`, 401 for wrong credentials. The password is also checked against the strength rule, so a weak password gets a 400 (the app shows the same "Incorrect password" text).
+- `GET /auth/email-availability?email=` → `{ available }`. It does **not** normalize the email, while the database stores emails trimmed and lower-cased. The app always sends `email.trim().toLowerCase()` (`normalizeEmail`).
+- The access token is a JWT valid for 15 minutes.
+- The refresh token (30 days) is only an `HttpOnly`, `SameSite=Strict` cookie `refresh_token_cookie` on `Path=/api/auth`. `Secure` is configurable and defaults to on, so local HTTP development needs `REFRESH_TOKEN_COOKIE_SECURE=false` in the backend `.env`. `POST /auth/refresh` reads only the cookie and **rotates** it. Reusing an already rotated token revokes all of the user's sessions. Refresh errors: 401 (missing, expired, revoked) or 404 (unknown).
+- `POST /auth/logout` revokes the refresh token and always clears the cookie (204; 401/404 for an invalid token).
 
-- It isn't SecureStore.
-- `Secure` cookies are dropped over plain HTTP in local development.
-- Cookie persistence behaves differently on iOS and Android.
+### Session
 
-Recommended backend change: let mobile clients get the refresh token in the response body and send it back in the request body, for example selected by a client header, while keeping the cookie for the web app. The mobile app would then store both tokens in SecureStore.
+- `sessionStore` keeps the access token in memory and in SecureStore (`tokenStorage`). The refresh token is never visible to JavaScript.
+- `AuthProvider` (mounted in the root layout under the QueryClientProvider) restores the session at startup while the splash screen stays up, exposes `{ status, signIn, signOut }` through `useAuth()`, and registers the session handlers with the API client.
+- The root `RootNavigator` (`features/app-shell`) guards `(app)` and `(auth)` with `Stack.Protected`. Welcome must stay `(auth)/index`: when the session ends on a signed-in screen, the guard falls back to "/", and only an `index` in the group resolves it (an `initialRouteName` or a top-level route ends on "Unmatched route"; `root-navigator-test.tsx` covers this).
 
-Until that's decided:
+### Refresh rules (`src/shared/api/client.ts`)
 
-- `tokenStorage` (SecureStore) holds only the access token.
-- The client has a single place to add the token (`setAccessTokenProvider`).
-- When a 401 arrives, the auth feature will try to refresh once and otherwise sign out. This logic belongs to the auth task.
+- Only a request that carried a token and got a 401 triggers a refresh. Auth endpoints use `authenticated: false`, so a refresh never triggers another refresh.
+- One refresh at a time: concurrent 401s share one in-flight refresh. This matters because a second parallel refresh would reuse a rotated token and revoke every session.
+- After a successful refresh the request is retried once. A 401 on the retry is returned as is.
+- A rejected refresh (401/404) ends the session: token and query cache cleared, back to Welcome. A network error or timeout keeps the session and surfaces the error.
+- Logout calls `POST /auth/logout` and then always ends the local session, even if the request fails.
+
+### Cookies in React Native (from the RN 0.88 sources)
+
+- Global `fetch` is `whatwg-fetch` over RN's `XMLHttpRequest`; `credentials: "include"` sets `withCredentials`, which enables the native cookie store.
+- iOS: `NSHTTPCookieStorage` stores and sends the cookie and keeps it across restarts.
+- Android: OkHttp forwards cookies to the WebView `CookieManager`, which persists them asynchronously. RN's own source warns that cookies "may be lost if the application is terminated before it syncs". With rotation, losing the new cookie means the next refresh fails and the user signs in again.
+- Not verified yet, needs the device checks in the PR: Android persistence after killing the app right after login or refresh, and whether iOS honours `SameSite=Strict` for native requests. If either fails, the fallback is a backend change: return the refresh token in the body for mobile clients and keep it in SecureStore.
+
+### Development tools
+
+`src/features/auth/dev/session-debug-panel.tsx` ("Expire access token", "Call protected endpoint") is shown in the `/ui-kit` gallery. It is loaded only with a `require` inside `__DEV__`, which Metro removes from production bundles (verified with `expo export`). Never import it statically.
 
 ## State management
 

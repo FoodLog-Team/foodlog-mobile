@@ -106,8 +106,11 @@ const typography = {
   body: { fontFamily: fontFamily.jakartaMedium, fontSize: 16, lineHeight: 22.4 },
   bodySecondary: { fontFamily: fontFamily.jakartaMedium, fontSize: 15, lineHeight: 21 },
   small: { fontFamily: fontFamily.jakartaMedium, fontSize: 13, lineHeight: 18.2 },
-  tab: { fontFamily: fontFamily.jakartaSemiBold, fontSize: 12, lineHeight: 12 },
-  button: { fontFamily: fontFamily.jakartaSemiBold, fontSize: 16, lineHeight: 16 },
+  // Figma sets tab and button to 100% line height (12 and 16). That is smaller than Plus
+  // Jakarta Sans' font box (1.26 em: ascender 1.038 + descender 0.222), which crops the
+  // text box and clips g, y, p and j on Android. Both use the font box height instead.
+  tab: { fontFamily: fontFamily.jakartaSemiBold, fontSize: 12, lineHeight: 15.12 },
+  button: { fontFamily: fontFamily.jakartaSemiBold, fontSize: 16, lineHeight: 20.16 },
   /** Logo wordmark. Sizes derived from the Logo component frames (126×40, 88×32) [U]. */
   logo: { fontFamily: fontFamily.fredokaBold, fontSize: 32, lineHeight: 40 },
   logoSmall: { fontFamily: fontFamily.fredokaBold, fontSize: 24, lineHeight: 32 },

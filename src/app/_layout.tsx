@@ -1,39 +1,37 @@
 import "../../global.css";
 
 import { useFonts } from "expo-font";
-import { Stack, type ErrorBoundaryProps } from "expo-router";
+import type { ErrorBoundaryProps } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
+import { RootNavigator } from "@/features/app-shell/root-navigator";
+import { AuthProvider } from "@/features/auth/session/auth-provider";
 import { getErrorMessage } from "@/shared/api/errors";
 import { AppProviders } from "@/shared/providers/app-providers";
 import { fontAssets } from "@/shared/theme/fonts";
-import { themeStyles, useThemeColors, useThemeName } from "@/shared/theme/theme";
+import { themeStyles, useThemeName } from "@/shared/theme/theme";
 import { ErrorView } from "@/shared/ui/error-view";
 
-// Keep the native splash screen up until the fonts are ready.
+// Keep the native splash screen up until the fonts and the stored session are ready.
 void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(fontAssets);
   const themeName = useThemeName();
-  const colors = useThemeColors();
-  const ready = fontsLoaded || fontError !== null;
+  const fontsReady = fontsLoaded || fontError !== null;
 
   useEffect(() => {
     if (fontError) {
       // Text falls back to the system font; the app stays usable.
       console.warn("Fonts failed to load", fontError);
     }
-    if (ready) {
-      void SplashScreen.hideAsync();
-    }
-  }, [ready, fontError]);
+  }, [fontError]);
 
-  if (!ready) {
+  if (!fontsReady) {
     return null;
   }
 
@@ -44,19 +42,9 @@ export default function RootLayout() {
       {/* The theme's CSS variables are set here, so every `bg-*` / `text-*` class resolves. */}
       <View style={themeStyles[themeName]} className="flex-1 bg-background">
         <AppProviders>
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              contentStyle: { backgroundColor: colors.background },
-            }}
-          >
-            {/* Signed-in app. The auth task adds the session guard (Stack.Protected) here. */}
-            <Stack.Screen name="(app)" />
-            {/* Developer-only UI kit gallery; not part of release builds' navigation. */}
-            <Stack.Protected guard={__DEV__}>
-              <Stack.Screen name="(dev)/ui-kit" />
-            </Stack.Protected>
-          </Stack>
+          <AuthProvider>
+            <RootNavigator />
+          </AuthProvider>
           <StatusBar style="dark" />
         </AppProviders>
       </View>
