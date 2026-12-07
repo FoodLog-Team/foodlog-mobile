@@ -5,8 +5,9 @@ import * as SecureStore from "expo-secure-store";
  *
  * Never store tokens in AsyncStorage or other unencrypted storage.
  *
- * The backend currently returns only the access token in the response body;
- * the refresh token is an HttpOnly cookie (see docs/ARCHITECTURE.md, "Authentication").
+ * Only the access token is stored here. The backend also returns the refresh token in the
+ * response body, but refresh and logout read it only from its HttpOnly cookie, so the app
+ * leaves it to the native cookie store (see docs/ARCHITECTURE.md, "Authentication").
  */
 
 // SecureStore keys may only contain letters, digits, ".", "-" and "_".
