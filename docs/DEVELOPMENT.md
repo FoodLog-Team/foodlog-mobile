@@ -35,7 +35,7 @@ Set `EXPO_PUBLIC_API_URL` to the backend URL **including `/api`**. A phone can't
 - Restart the dev server after changing env files.
 - In SDK 58, Expo loads only `.env`, `.env.local`, `.env.development(.local)` and `.env.production(.local)`.
 
-The app starts without `EXPO_PUBLIC_API_URL`. API calls then fail with a clear configuration error.
+The app starts without `EXPO_PUBLIC_API_URL`, but every API call fails before anything is sent. The code throws a `ConfigError` that names the variable, but the auth screens show only "Something went wrong. Please try again." and don't log the error. If you see that text and the backend receives no request, check `.env.local` and restart the dev server.
 
 ## Commands
 

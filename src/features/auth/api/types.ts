@@ -1,9 +1,10 @@
 /**
  * Auth request and response types, from foodlog-backend `dto/auth/**`
- * (UserLoginRequestDto, UserRegistrationRequestDto, AccessTokenDto, EmailAvailability*Dto).
+ * (UserLoginRequestDto, UserRegistrationRequestDto, TokenPairDto, EmailAvailability*Dto).
  *
- * The refresh token never appears here: the backend sets it as an HttpOnly cookie
- * (`refresh_token_cookie`, Path=/api/auth) that the native cookie store handles.
+ * The backend also returns `refreshToken` in the body (TokenPairDto). It is left out here on
+ * purpose: the app doesn't use it, because refresh and logout read the token only from the
+ * HttpOnly cookie (`refresh_token_cookie`, Path=/api/auth) that the native cookie store handles.
  */
 
 export interface AccessTokenResponse {
