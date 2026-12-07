@@ -35,7 +35,11 @@ module.exports = {
     extend: {
       colors,
       fontFamily: fontFamilies,
-      fontSize: fontSizes,
+      fontSize: {
+        ...fontSizes,
+        // Body size without a line height, for iOS inputs (see src/shared/ui/text-field.tsx).
+        "body-input": px(typography.body.fontSize),
+      },
       borderRadius: {
         control: px(radius.control),
         media: px(radius.media),

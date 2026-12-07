@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { Platform } from "react-native";
 
 import { TextField } from "../text-field";
 
@@ -71,5 +72,27 @@ describe("TextField", () => {
 
     expect(onFocus).toHaveBeenCalledTimes(1);
     expect(onBlur).toHaveBeenCalledTimes(1);
+  });
+
+  describe("input text style", () => {
+    const platformOS = Platform.OS;
+
+    afterEach(() => {
+      Platform.OS = platformOS;
+    });
+
+    // `text-body` sets a line height, which makes iOS clip g, y, p, q, j and @ while editing.
+    it.each([
+      ["ios", "text-body-input"],
+      ["android", "text-body"],
+    ] as const)("on %s uses %s", async (os, expected) => {
+      Platform.OS = os;
+      await render(<TextField label="Email" value="gypqj@" />);
+
+      const { className } = screen.getByLabelText("Email").props as { className: string };
+      const sizeClasses = className.split(" ").filter((name) => name.startsWith("text-body"));
+
+      expect(sizeClasses).toEqual([expected]);
+    });
   });
 });
