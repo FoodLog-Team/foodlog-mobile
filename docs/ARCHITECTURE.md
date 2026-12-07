@@ -15,28 +15,32 @@ This document records how FoodLog Mobile is structured and why. Update it when a
 src/
   app/                     Expo Router routes (thin)
   features/
-    auth/                  Login, registration, session, token refresh
-    profile/               User nutrition profile (age, sex, weight, activity…)
-    nutrition-goals/       Daily calorie and macro targets
-    dashboard/             Today's totals compared to targets
-    meal-analysis/         Photo selection, upload, AI recognition, reviewing detected items
-    meals/                 Saving, editing and deleting meals
-    history/               Past days and meals
+    app-shell/             Root navigator and route guards, drawer menu, placeholder screens
+    auth/                  Login, registration, session, token refresh, logout
+    dev/                   UI kit gallery (development only)
+    profile/               Planned: user nutrition profile (age, sex, weight, activity…)
+    nutrition-goals/       Planned: daily calorie and macro targets
+    dashboard/             Planned: today's totals compared to targets
+    meal-analysis/         Planned: photo selection, upload, AI recognition, reviewing detected items
+    meals/                 Planned: saving, editing and deleting meals
+    history/               Planned: past days and meals
   shared/
     api/                   HTTP client, ApiError, QueryClient
-    config/                Public env config
+    config/                Public env config, support contact
     providers/             App-wide providers
     storage/               Secure token storage
-    theme/                 Design tokens
+    theme/                 Design tokens, fonts, theme hooks
     ui/                    Reusable presentational components
 ```
 
-Feature folders are created when the feature is implemented, not in advance.
+Feature folders are created when the feature is implemented, not in advance. Only `app-shell`, `auth` and `dev` exist so far.
 
 ### Feature module responsibilities
 
 | Feature           | Owns                                                                                                          | Depends on             |
 | ----------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| `app-shell`       | The root navigator with its route guards, the drawer and its menu, placeholders for screens not built yet     | auth                   |
+| `dev`             | The `/ui-kit` gallery, including the session debug panel from `auth/dev`                                      | auth                   |
 | `auth`            | Login/register screens, the session context (is the user signed in?), storing and refreshing tokens, sign-out | shared                 |
 | `profile`         | Creating and updating the nutrition profile                                                                   | auth                   |
 | `nutrition-goals` | Calculated recommendations, choosing a target mode, custom targets                                            | profile                |
@@ -55,6 +59,8 @@ features/meals/
   screens/      Screen components that routes render
 ```
 
+A feature adds other folders when it needs them. `auth` also has `session/` (provider and store), `lib/` (validation, email normalization) and `dev/` (debug tools).
+
 ### Dependency rules
 
 - `src/app` → `features` → `shared`. Never the other way around.
@@ -67,26 +73,36 @@ features/meals/
 Expo Router with file-based routes in `src/app/`. Route files only connect a URL to a feature screen:
 
 ```tsx
-// src/app/(app)/history.tsx
-export { HistoryScreen as default } from "@/features/history/screens/history-screen";
+// src/app/(auth)/login.tsx
+export { LoginScreen as default } from "@/features/auth/screens/login-screen";
 ```
 
-Planned navigation structure. It follows the Figma design, which uses a **full-screen drawer menu** (logo + close, then Scan food, Food Diary and Profile, then "Need help?"), not tabs:
+Navigation structure, with the routes that don't exist yet marked as planned. It follows the Figma design, which uses a **full-screen drawer menu** (logo + close, then Scan food, Food Diary and Profile, then "Need help?"), not tabs:
 
 ```
 src/app/
-  _layout.tsx               Root: fonts, theme variables, providers, error boundary, session gate
-  (auth)/                   Signed-out routes: index (Welcome), email, login, create-password
-  (onboarding)/             Profile and goals setup after first sign-up
+  _layout.tsx               Root: fonts, theme variables, providers, error boundary, RootNavigator
+  (auth)/                   Signed-out routes
+    _layout.tsx             Stack
+    index.tsx               Welcome
+    email.tsx
+    login.tsx
+    create-password.tsx
   (app)/                    Signed-in routes
     _layout.tsx             Stack
-    (drawer)/_layout.tsx    Drawer: index (Scan food home), diary, profile
-    scan/…                  Photo → plate size → result → edit (modal stack, back + close)
-    meals/[id]…             Meal details and editing
-  (dev)/ui-kit.tsx          Design-system gallery, only in development builds (__DEV__)
+    (drawer)/               Placeholder screens until their features are built
+      _layout.tsx           Drawer
+      index.tsx             Scan food (home)
+      diary.tsx             Food Diary
+      profile.tsx           Profile, with the working "Log out" button
+    log-out.tsx             "Log out?" confirmation, opened from Profile
+    scan/…                  Planned: photo → plate size → result → edit (modal stack, back + close)
+    meals/[id]…             Planned: meal details and editing
+  (onboarding)/             Planned: profile and goals setup after first sign-up
+  (dev)/ui-kit.tsx          Design-system gallery, reachable only in development (__DEV__)
 ```
 
-The drawer uses Expo Router's `Drawer` (`expo-router/drawer`, which needs `@react-navigation/drawer` and `react-native-gesture-handler`), with `drawerStyle.width: "100%"` and custom content built from `DrawerItem`. The shell lives in `src/features/app-shell`: `AppDrawer` (navigator options and the connection to the menu), `DrawerMenu` (presentational, tested) and placeholder screens for destinations not built yet. The root layout wraps the app in `GestureHandlerRootView` for the drawer's gestures. Screens draw their own `AppHeader` (from `src/shared/ui`), so navigator headers are off. Out of MVP scope, even though Figma shows them: Apple/Google sign-in, the Language (EN/UA) switch and guest mode.
+The drawer uses Expo Router's `Drawer` (`expo-router/drawer`). Expo Router 58 bundles its own copy of the React Navigation drawer, so `@react-navigation/drawer` isn't installed. The drawer does need `react-native-gesture-handler` and `react-native-reanimated`, which are in `package.json`. It's configured with `drawerStyle.width: "100%"` and custom content built from `DrawerItem`. The shell lives in `src/features/app-shell`: `RootNavigator` (route guards, see "Authentication"), `AppDrawer` (navigator options and the connection to the menu), `DrawerMenu` (presentational, tested) and placeholder screens for destinations not built yet. The root layout wraps the app in `GestureHandlerRootView` for the drawer's gestures. Screens draw their own `AppHeader` (from `src/shared/ui`), so navigator headers are off. Out of MVP scope, even though Figma shows them: Apple/Google sign-in, the Language (EN/UA) switch and guest mode.
 
 Access control uses Expo Router's protected routes (`Stack.Protected`) with the session state from `auth`, instead of redirecting inside each screen. Typed routes (`experiments.typedRoutes`) are enabled, so `href` values are type-checked.
 
@@ -101,11 +117,13 @@ Access control uses Expo Router's protected routes (`Stack.Protected`) with the 
 The client:
 
 - builds URLs from `EXPO_PUBLIC_API_URL` (which includes the backend's `/api` context path);
-- sends JSON bodies, or `FormData` for photo uploads;
+- sends JSON bodies, or `FormData` for multipart uploads (supported and unit-tested, but no feature uploads files yet);
 - adds `Authorization: Bearer <token>` from the session handlers that the auth feature registers (`setSessionHandlers`), and on a 401 refreshes the token once and retries once (see "Authentication");
 - sends `credentials: "include"`, so the native cookie store handles the refresh cookie;
-- applies a timeout (30 seconds by default) and supports cancellation through `AbortSignal`;
-- turns every failure into an `ApiError`.
+- applies a timeout to each attempt (30 seconds by default, until the response arrives) and supports cancellation through `AbortSignal`;
+- turns every failed request into an `ApiError`. The one exception is a missing `EXPO_PUBLIC_API_URL`, which throws a `ConfigError` before anything is sent; `getErrorMessage` shows it as the generic "Something went wrong" text.
+
+On iOS and Android the global `fetch` is Expo's (`expo/fetch`), not React Native's: `expo/src/winter/runtime.native.ts` replaces it unless `EXPO_PUBLIC_USE_RN_FETCH` is set, and this project doesn't set it. For photo uploads, note that Expo's `fetch` accepts strings, `Blob`s and objects with a `bytes()` method as `FormData` parts. It throws on React Native's `{ uri, name, type }` file objects (`expo/src/winter/fetch/convertFormData.ts`).
 
 Response bodies aren't validated at runtime. Feature API modules declare TypeScript types that mirror the backend DTOs. If a response turns out to be unreliable, add a Zod schema in that feature's `api/` file.
 
@@ -117,7 +135,7 @@ The parser handles the backend's actual formats, from `GlobalExceptionHandler`:
 
 - `{ status, message, timestamp }`
 - `{ status, message, errors: { field: string[] }, timestamp }` for validation errors
-- Spring's default `ProblemDetail` (`title`, `detail`) for exceptions without a custom handler
+- Spring's `ProblemDetail` (`title`, `detail`) for Spring MVC's own exceptions, e.g. the 401 for a missing refresh cookie
 - empty bodies, e.g. a 401 from the security filter
 
 `getErrorMessage(error)` returns user-facing English text. It shows the backend message for 4xx errors, a generic message for 5xx, and fixed messages for network failures and timeouts. The root `ErrorBoundary` catches render errors.
@@ -126,35 +144,49 @@ The parser handles the backend's actual formats, from `GlobalExceptionHandler`:
 
 Built in `src/features/auth`, following the Figma email-first flow: Welcome → email → `GET /auth/email-availability` → "Welcome back" (login) for a registered email or "Create a password" (registration) for a new one. Apple/Google sign-in and guest mode ("Skip") are out of the MVP.
 
-### Backend contract (verified against `foodlog-backend` `develop` `b13752b`, 2026-12-02)
+The forms use React Hook Form with the Zod schemas in `lib/validation.ts`. The password rule is the same regular expression as the backend's `StrongPasswordValidator`. Login and registration both store the returned access token through `signIn`, and the route guard then opens the app.
 
-- `POST /auth/register` `{ email, password, confirmPassword }` → 201 `{ accessToken }`. `confirmPassword` is required; Figma has one password field, so the app sends the same value in both. 409 when the email is taken.
-- `POST /auth/login` `{ email, password }` → 200 `{ accessToken }`, 401 for wrong credentials. The password is also checked against the strength rule, so a weak password gets a 400 (the app shows the same "Incorrect password" text).
+### Backend contract (read from `foodlog-backend` `origin/develop` `62de283`, 2026-12-06)
+
+- `POST /auth/register` `{ email, password, confirmPassword }` → 201 `{ accessToken, refreshToken }`. `confirmPassword` is required; Figma has one password field, so the app sends the same value in both. 409 when the email is taken.
+- `POST /auth/login` `{ email, password }` → 200 `{ accessToken, refreshToken }`, 401 for wrong credentials. The password is also checked against the strength rule, so a weak password gets a 400 (the app shows the same "Incorrect password" text).
 - `GET /auth/email-availability?email=` → `{ available }`. It does **not** normalize the email, while the database stores emails trimmed and lower-cased. The app always sends `email.trim().toLowerCase()` (`normalizeEmail`).
-- The access token is a JWT valid for 15 minutes.
-- The refresh token (30 days) is only an `HttpOnly`, `SameSite=Strict` cookie `refresh_token_cookie` on `Path=/api/auth`. `Secure` is configurable and defaults to on, so local HTTP development needs `REFRESH_TOKEN_COOKIE_SECURE=false` in the backend `.env`. `POST /auth/refresh` reads only the cookie and **rotates** it. Reusing an already rotated token revokes all of the user's sessions. Refresh errors: 401 (missing, expired, revoked) or 404 (unknown).
-- `POST /auth/logout` revokes the refresh token and always clears the cookie (204; 401/404 for an invalid token).
+- The access token is a JWT valid for 15 minutes, and the refresh token is valid for 30 days. Both lifetimes and the cookie path are backend environment settings; the values here are from its `.env.example`.
+- The refresh token is set as an `HttpOnly`, `SameSite=Strict` cookie `refresh_token_cookie` on `Path=/api/auth`. Since `e8f7a0b` (2026-12-06) it's also in the response body of register, login and refresh. The app ignores that field: its `AccessTokenResponse` type declares only `accessToken`. `Secure` is configurable and defaults to on, so local HTTP development needs `REFRESH_TOKEN_COOKIE_SECURE=false` in the backend `.env`. `POST /auth/refresh` still reads the token **only from the cookie**, and rotates it. Reusing an already rotated token revokes all of the user's sessions. Refresh errors: 401 (missing, expired, revoked) or 404 (unknown).
+- `POST /auth/logout` also reads only the cookie. It revokes the refresh token and always clears the cookie (204, also without a cookie; 401/404 for an invalid token). An issued access token stays valid until it expires.
+- `POST /auth/logout-all` and `DELETE /auth/delete-account` exist, but the app doesn't use them.
 
 ### Session
 
-- `sessionStore` keeps the access token in memory and in SecureStore (`tokenStorage`). The refresh token is never visible to JavaScript.
-- `AuthProvider` (mounted in the root layout under the QueryClientProvider) restores the session at startup while the splash screen stays up, exposes `{ status, signIn, signOut }` through `useAuth()`, and registers the session handlers with the API client.
-- The root `RootNavigator` (`features/app-shell`) guards `(app)` and `(auth)` with `Stack.Protected`. Welcome must stay `(auth)/index`: when the session ends on a signed-in screen, the guard falls back to "/", and only an `index` in the group resolves it (an `initialRouteName` or a top-level route ends on "Unmatched route"; `root-navigator-test.tsx` covers this).
+- `sessionStore` keeps the access token in memory and in SecureStore (`tokenStorage`). The app never reads or stores the refresh token itself; it relies on the native cookie store.
+- `AuthProvider` (mounted in the root layout under the QueryClientProvider) restores the session at startup while the splash screen stays up. A stored access token means signed in. It isn't checked with the backend at startup, so an expired one is refreshed on the first 401. A SecureStore read error counts as signed out.
+- `AuthProvider` also exposes `{ status, signIn, signOut }` through `useAuth()`, and registers the session handlers with the API client.
+- The root `RootNavigator` (`features/app-shell`) guards `(app)` and `(auth)` with `Stack.Protected`, and `(dev)/ui-kit` with `__DEV__`. It renders nothing until the session is restored. Welcome must stay `(auth)/index`: when the session ends on a signed-in screen, the guard falls back to "/", and only an `index` in the group resolves it (an `initialRouteName` or a top-level route ends on "Unmatched route"; `root-navigator-test.tsx` covers this).
 
 ### Refresh rules (`src/shared/api/client.ts`)
 
-- Only a request that carried a token and got a 401 triggers a refresh. Auth endpoints use `authenticated: false`, so a refresh never triggers another refresh.
-- One refresh at a time: concurrent 401s share one in-flight refresh. This matters because a second parallel refresh would reuse a rotated token and revoke every session.
+- There is no refresh ahead of expiry. Only a request that carried a token and got a 401 triggers a refresh. Auth endpoints use `authenticated: false`, so a refresh never triggers another refresh.
+- One refresh at a time: concurrent 401s share one in-flight refresh, and a request whose token was already replaced meanwhile just retries with the new one. This matters because a second parallel refresh would reuse a rotated token and revoke every session.
 - After a successful refresh the request is retried once. A 401 on the retry is returned as is.
-- A rejected refresh (401/404) ends the session: token and query cache cleared, back to Welcome. A network error or timeout keeps the session and surfaces the error.
-- Logout calls `POST /auth/logout` and then always ends the local session, even if the request fails.
+- A rejected refresh (401/404) ends the session: token and query cache cleared, back to Welcome. Any other failure (network error, timeout, 5xx) keeps the session and surfaces the error.
+- Logout calls `POST /auth/logout` and then always ends the local session, even if the request fails. If the request never reaches the backend, the refresh token stays valid there until it expires.
 
-### Cookies in React Native (from the RN 0.88 sources)
+### Cookies in React Native
 
-- Global `fetch` is `whatwg-fetch` over RN's `XMLHttpRequest`; `credentials: "include"` sets `withCredentials`, which enables the native cookie store.
-- iOS: `NSHTTPCookieStorage` stores and sends the cookie and keeps it across restarts.
-- Android: OkHttp forwards cookies to the WebView `CookieManager`, which persists them asynchronously. RN's own source warns that cookies "may be lost if the application is terminated before it syncs". With rotation, losing the new cookie means the next refresh fails and the user signs in again.
-- Not verified yet, needs the device checks in the PR: Android persistence after killing the app right after login or refresh, and whether iOS honours `SameSite=Strict` for native requests. If either fails, the fallback is a backend change: return the refresh token in the body for mobile clients and keep it in SecureStore.
+From the Expo 58 and React Native 0.88 sources, not from device tests:
+
+- `credentials: "include"` makes Expo's `fetch` use the native cookie store.
+- iOS: the store is the shared `HTTPCookieStorage`.
+- Android: OkHttp forwards cookies to the WebView `CookieManager` through React Native's `ForwardingCookieHandler`. Its source warns that cookies "may be lost if the application is terminated before it syncs". With rotation, losing the new cookie means the next refresh fails and the user signs in again.
+
+**Unresolved: needs QA on real devices.** Neither item has a recorded result:
+
+1. **Android:** does the refresh cookie survive killing and restarting the app, especially right after login or a refresh?
+2. **iOS:** is the `SameSite=Strict` refresh cookie sent with the app's native requests?
+
+To test either one, sign in (on Android, then kill and restart the app) and use the session debug panel below: "Expire access token", then "Call protected endpoint". If the refresh works, the request gets a 200 or a 404 and the status stays `signedIn`. If the cookie is missing, the panel shows a 401 and the status changes to `signedOut`.
+
+If either check fails, the fallback is to keep the refresh token from the response body in SecureStore. The backend returns it already, but `/auth/refresh` and `/auth/logout` would also have to accept it from the request, not only from the cookie.
 
 ### Development tools
 
@@ -167,7 +199,7 @@ Built in `src/features/auth`, following the Figma email-first flow: Welcome → 
 | Server data (profile, goals, meals, history) | TanStack Query 5                 | Caching, background refetch, loading and error states, invalidation after mutations, and polling of meal analysis status are all built in |
 | Auth session                                 | React context in `features/auth` | One small value read by the root layout. A store library would add nothing                                                                |
 | Screen and form UI state                     | `useState` / React Hook Form     | Local to the screen                                                                                                                       |
-| Tokens                                       | expo-secure-store                | Keychain on iOS, Keystore-backed storage on Android                                                                                       |
+| Access token                                 | expo-secure-store, plus memory   | Keychain on iOS, Keystore-backed storage on Android                                                                                       |
 
 QueryClient defaults (`src/shared/api/query-client.ts`):
 
@@ -178,11 +210,14 @@ QueryClient defaults (`src/shared/api/query-client.ts`):
 
 Online detection (`onlineManager`) isn't set up because it needs `expo-network`. Add it if offline behavior becomes a requirement.
 
+### Forms
+
+React Hook Form and Zod 4, connected with `@hookform/resolvers`, handle forms and validation. The auth screens use them now; the profile, goals and meal forms will too. Zod schemas mirror the backend's validation rules, so users see errors before submitting; the backend still validates.
+
 ### Libraries I evaluated and didn't install
 
 - **Axios:** not needed (see "API layer").
 - **Zustand:** no client state needs it yet. The only shared client state is the session, and context handles that. Add it when several unrelated screens need the same mutable client state, such as a multi-step meal draft, and record why here.
-- **React Hook Form and Zod:** chosen for forms and validation, since the MVP has several forms (auth, profile, goals, meal items). They're installed with the first form (the auth task) so no dependency sits unused. Zod schemas mirror the backend's validation rules, such as the password rules in `UserRegistrationRequestDto`, so users see errors before submitting; the backend still validates.
 
 ## Theme and design tokens
 
@@ -194,8 +229,8 @@ Source: the Foodlog Figma UI kit. Every token in `tokens.js` is tagged [C] confi
 - **Pixel scale:** `metro.config.js` sets NativeWind's `inlineRem: 16` (the default is 14), so the Tailwind scale matches Figma pixels: `p-4` = 16, `h-11` = 44. Named sizes: `px-screen` (16), `h-control` / `min-h-control` (44), `size-icon` (24), `rounded-control` (8), `rounded-media` (12).
 - **Typography:** Fredoka Bold (H1, logo), Nunito SemiBold (H2–H4) and Plus Jakarta Sans Medium/SemiBold (body, small, tab, button). They're loaded with `useFonts` in the root layout from per-weight `@expo-google-fonts/*` imports (`src/shared/theme/fonts.ts`). This works in Expo Go and bundles only the four weights used. Android ignores `fontWeight` for custom fonts, so each weight is its own family. Use `<AppText variant tone>`; it sets the family, size and line height together. `TextField` is the exception: on iOS its input uses `text-body-input` (body size, no line height), because iOS clips descenders in a `TextInput` whose line height is larger than the font's.
 - **Icons:** `src/shared/ui/icon.tsx` maps the Figma kit icon names to Iconoir glyphs (`iconoir-react-native` + `react-native-svg`). It's the only file that imports the icon library.
-- **Components** in `src/shared/ui`: `AppText`, `Button` (primary, secondary, ghost, danger; disabled and loading), `IconButton`, `TextField` (focus, filled, error, disabled, unit suffix, password toggle), `SelectableCard`, `PageIndicator`, `DrawerItem`, `Divider`, `Logo`, `Icon`, `LoadingView`, `EmptyView`, `ErrorView`. Feature-specific UI (calorie ring, macro bars, meal cards) is built with its screen.
-- **UI kit gallery:** in a dev build, open `/ui-kit` (linked from the start screen) to compare every component and state with the Figma kit on a device.
+- **Components** in `src/shared/ui`: `AppHeader` (logo + menu button, or back + optional close; the screen handles the safe area), `AppText`, `Button` (primary, secondary, ghost, danger; disabled and loading), `IconButton`, `TextField` (focus, filled, error, disabled, unit suffix, password toggle), `SelectableCard`, `PageIndicator`, `DrawerItem`, `Divider`, `Logo`, `Icon`, `LoadingView`, `EmptyView`, `ErrorView`. Feature-specific UI (calorie ring, macro bars, meal cards) is built with its screen.
+- **UI kit gallery:** in development, sign in, open the drawer menu and tap "Open UI kit (dev)" (route `/ui-kit`) to compare every component and state with the Figma kit on a device.
 
 ## Code sharing with the future web app
 
@@ -204,13 +239,14 @@ This decision is deliberately not a monorepo. Sharing between apps that don't ex
 - Request functions and DTO types in `features/*/api` and `shared/api` must not import React Native. They use only `fetch`, `FormData` and TypeScript, so they can move into a shared package unchanged.
 - Business rules stay on the backend, so the two clients have no logic to keep in sync.
 - Design tokens live in one plain JS file that a Tailwind config on the web can also read.
-- Query hooks use only `@tanstack/react-query`, which works identically in Next.js.
+- Query hooks use `@tanstack/react-query`, which also works in Next.js. The auth mutation hooks depend on the mobile session (`useAuth`) too, so they aren't portable as they are.
 
 If both apps reach the point of duplicating more than these files, extract `api` and the types into a package. Until then, copying a typed API file is acceptable.
 
 ## Testing strategy
 
-- **Unit:** the API client, error parsing and query retry rules (`src/shared/api/__tests__`). Each feature adds tests for its API functions and non-trivial hooks.
-- **Components:** React Native Testing Library for screens with logic, such as form validation and the loading, empty and error states.
-- **Navigation:** `expo-router/testing-library` for protected-route behavior once auth exists.
+- **Unit:** the API client with its refresh rules, error parsing and query retry rules (`src/shared/api/__tests__`), and the auth requests and validation. Each feature adds tests for its API functions and non-trivial hooks.
+- **Components:** React Native Testing Library for the shared UI, `AuthProvider` and screens with logic, such as form validation and the loading, empty and error states.
+- **Navigation:** `expo-router/testing-library` for the protected routes. `src/features/app-shell/__tests__/root-navigator-test.tsx` runs the real `RootNavigator` and auth stack with stub screens and covers a signed-out start, sign-in, sign-out, the session ending on "Log out?" and a signed-out deep link. The drawer navigator isn't tested, because Reanimated doesn't run under Jest here; `DrawerMenu` is tested on its own.
+- **Not covered by tests:** native behavior, such as the cookie store and iOS or Android text rendering. Check it on a device.
 - **Manual:** run in Expo Go on a physical device before every merge into `develop`.
