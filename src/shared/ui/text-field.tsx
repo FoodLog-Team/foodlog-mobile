@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { TextInput, View, type TextInputProps } from "react-native";
+import { Platform, TextInput, View, type TextInputProps } from "react-native";
 
 import { useThemeColors, type ThemeColorName } from "@/shared/theme/theme";
 
@@ -79,6 +79,10 @@ export function TextField({
           : "default";
   const iconColor = colors[iconColors[state]];
   const message = error ?? helperText;
+  // No line height on iOS: React Native centers text in its line box for <Text> but not for
+  // TextInput, so a line height above the font's own pushes the text down and iOS clips
+  // g, y, p, q, j and @ while editing. Android centers it, so it keeps the body style.
+  const textSizeClass = Platform.OS === "ios" ? "text-body-input" : "text-body";
 
   return (
     <View className={["w-full gap-1", className].filter(Boolean).join(" ")}>
@@ -111,7 +115,7 @@ export function TextField({
             setFocused(false);
             onBlur?.(event);
           }}
-          className={`flex-1 py-2 font-jakarta-medium text-body ${
+          className={`flex-1 py-2 font-jakarta-medium ${textSizeClass} ${
             state === "error" ? "text-danger" : "text-content"
           }`}
           {...inputProps}
