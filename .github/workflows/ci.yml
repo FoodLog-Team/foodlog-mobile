@@ -1,0 +1,105 @@
+name: Mobile CI
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+
+  pull_request:
+    branches:
+      - main
+      - develop
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  EXPO_NO_TELEMETRY: 1
+
+jobs:
+  checks:
+    name: Lint, typecheck, test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        id: install
+        run: npm ci --no-audit --no-fund
+
+      # expo-env.d.ts and .expo/types are git-ignored and normally created by `expo start`.
+      # Without them, TypeScript doesn't check route names (typed routes).
+      - name: Generate Expo TypeScript types
+        id: types
+        run: npx expo customize tsconfig.json
+
+      # Each check runs even if an earlier one failed, so one run reports every problem.
+      - name: Lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run lint
+
+      - name: Typecheck
+        if: ${{ !cancelled() && steps.types.outcome == 'success' }}
+        run: npm run typecheck
+
+      - name: Check formatting
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run format:check
+
+      - name: Test
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm test -- --ci
+
+  export:
+    name: Expo export (Android, iOS)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      # One platform per run: `--platform all` would include web, which isn't set up
+      # (react-native-web isn't installed).
+      - name: Export Android bundle
+        run: npx expo export --platform android --output-dir dist/android
+
+      - name: Export iOS bundle
+        run: npx expo export --platform ios --output-dir dist/ios
+
+      - name: Check that dev-only code is not bundled
+        run: |
+          if grep -rqa "Expire access token" dist; then
+            echo "::error::The dev-only session debug panel is in the production bundle (see docs/ARCHITECTURE.md, Development tools)."
+            exit 1
+          fi
+          echo "Dev-only session debug panel is not in the production bundle."
