@@ -56,6 +56,15 @@ The app starts without `EXPO_PUBLIC_API_URL`, but every API call fails before an
 
 Add dependencies with `npx expo install <package>` so you get versions that match SDK 58. On Windows PowerShell, pass dev dependencies as `npx expo install <package> "--" --dev`; without the quoted `--`, the package ends up in `dependencies`.
 
+## Continuous integration
+
+GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request to `develop` or `main`, on every push to them, and on demand from the Actions tab. It has two jobs, which run in parallel:
+
+- **Lint, typecheck, test:** `npm ci`, then lint, typecheck, format check and tests, like `npm run check`. Before the typecheck it runs `npx expo customize tsconfig.json`, which creates the git-ignored `expo-env.d.ts` and `.expo/types`. Without them, route names in `router.push` and `href` aren't checked.
+- **Expo export (Android, iOS):** builds the production bundles with `npx expo export`, one platform at a time, because `--platform all` would also try web, which isn't set up. It then checks that the dev-only session debug panel isn't in the bundle.
+
+CI needs no secrets, no `.env` file and no backend: the tests mock `fetch` and set their own API URL. `npm run check` covers everything except the export, so run that locally before you push.
+
 ## Running on a physical device (Expo Go)
 
 1. Connect the phone and the computer to the same Wi-Fi network.
