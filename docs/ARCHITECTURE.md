@@ -42,7 +42,7 @@ Feature folders are created when the feature is implemented, not in advance. Onl
 | `app-shell`       | The root navigator with its route guards, the drawer and its menu, placeholders for screens not built yet     | auth                   |
 | `dev`             | The `/ui-kit` gallery, including the session debug panel from `auth/dev`                                      | auth                   |
 | `auth`            | Login/register screens, the session context (is the user signed in?), storing and refreshing tokens, sign-out | shared                 |
-| `profile`         | Creating and updating the nutrition profile                                                                   | auth                   |
+| `profile`         | Reading and updating the nutrition profile (the backend creates it at registration)                           | auth                   |
 | `nutrition-goals` | Calculated recommendations, choosing a target mode, custom targets                                            | profile                |
 | `dashboard`       | Today's calories and macros against the target                                                                | nutrition-goals, meals |
 | `meal-analysis`   | Picking or taking photos, uploading them, tracking analysis status, reviewing detected items and weights      | auth                   |
@@ -59,7 +59,7 @@ features/meals/
   screens/      Screen components that routes render
 ```
 
-A feature adds other folders when it needs them. `auth` also has `session/` (provider and store), `lib/` (validation, email normalization) and `dev/` (debug tools).
+A feature adds other folders when it needs them. `auth` also has `session/` (provider, store and time zone sync), `lib/` (validation, email normalization, device time zone) and `dev/` (debug tools).
 
 ### Dependency rules
 
@@ -98,11 +98,13 @@ src/app/
     log-out.tsx             "Log out?" confirmation, opened from Profile
     scan/…                  Planned: photo → plate size → result → edit (modal stack, back + close)
     meals/[id]…             Planned: meal details and editing
-  (onboarding)/             Planned: profile and goals setup after first sign-up
+  (onboarding)/             Planned: "set up or skip" offer and profile steps after registration
   (dev)/ui-kit.tsx          Design-system gallery, reachable only in development (__DEV__)
 ```
 
-The drawer uses Expo Router's `Drawer` (`expo-router/drawer`). Expo Router 58 bundles its own copy of the React Navigation drawer, so `@react-navigation/drawer` isn't installed. The drawer does need `react-native-gesture-handler` and `react-native-reanimated`, which are in `package.json`. It's configured with `drawerStyle.width: "100%"` and custom content built from `DrawerItem`. The shell lives in `src/features/app-shell`: `RootNavigator` (route guards, see "Authentication"), `AppDrawer` (navigator options and the connection to the menu), `DrawerMenu` (presentational, tested) and placeholder screens for destinations not built yet. The root layout wraps the app in `GestureHandlerRootView` for the drawer's gestures. Screens draw their own `AppHeader` (from `src/shared/ui`), so navigator headers are off. Out of MVP scope, even though Figma shows them: Apple/Google sign-in, the Language (EN/UA) switch and guest mode.
+The planned `(onboarding)` group gets its own guard: it opens only right after registration, never after login (see IMPLEMENTATION-PLAN.md, "Onboarding approach").
+
+The drawer uses Expo Router's `Drawer` (`expo-router/drawer`). Expo Router 58 bundles its own copy of the React Navigation drawer, so `@react-navigation/drawer` isn't installed. The drawer does need `react-native-gesture-handler` and `react-native-reanimated`, which are in `package.json`. It's configured with `drawerStyle.width: "100%"` and custom content built from `DrawerItem`. The shell lives in `src/features/app-shell`: `RootNavigator` (route guards, see "Authentication"), `AppDrawer` (navigator options and the connection to the menu), `DrawerMenu` (presentational, tested) and placeholder screens for destinations not built yet. The root layout wraps the app in `GestureHandlerRootView` for the drawer's gestures. Screens draw their own `AppHeader` (from `src/shared/ui`), so navigator headers are off. Out of MVP scope: Apple/Google sign-in and guest mode (both gone from the current Figma), and the Language (EN/UA) switch (still in Figma).
 
 Access control uses Expo Router's protected routes (`Stack.Protected`) with the session state from `auth`, instead of redirecting inside each screen. Typed routes (`experiments.typedRoutes`) are enabled, so `href` values are type-checked.
 
@@ -123,7 +125,7 @@ The client:
 - applies a timeout to each attempt (30 seconds by default, until the response arrives) and supports cancellation through `AbortSignal`;
 - turns every failed request into an `ApiError`. The one exception is a missing `EXPO_PUBLIC_API_URL`, which throws a `ConfigError` before anything is sent; `getErrorMessage` shows it as the generic "Something went wrong" text.
 
-On iOS and Android the global `fetch` is Expo's (`expo/fetch`), not React Native's: `expo/src/winter/runtime.native.ts` replaces it unless `EXPO_PUBLIC_USE_RN_FETCH` is set, and this project doesn't set it. For photo uploads, note that Expo's `fetch` accepts strings, `Blob`s and objects with a `bytes()` method as `FormData` parts. It throws on React Native's `{ uri, name, type }` file objects (`expo/src/winter/fetch/convertFormData.ts`).
+On iOS and Android the global `fetch` is Expo's (`expo/fetch`), not React Native's: `expo/src/winter/runtime.native.ts` replaces it unless `EXPO_PUBLIC_USE_RN_FETCH` is set, and this project doesn't set it. For photo uploads, note that Expo's `fetch` accepts strings, `Blob`s and objects with a `bytes()` method as `FormData` parts. It throws on React Native's `{ uri, name, type }` file objects (`expo/src/winter/fetch/convertFormData.ts`). The planned approach, `File` from `expo-file-system`, is unproven until the M-14 device test. The backend detects the photo format from the file content and accepts only JPEG, PNG and WEBP, so iPhone HEIC photos must be converted to JPEG before upload; renaming the file isn't enough.
 
 Response bodies aren't validated at runtime. Feature API modules declare TypeScript types that mirror the backend DTOs. If a response turns out to be unreliable, add a Zod schema in that feature's `api/` file.
 
@@ -146,21 +148,22 @@ Built in `src/features/auth`, following the Figma email-first flow: Welcome → 
 
 The forms use React Hook Form with the Zod schemas in `lib/validation.ts`. The password rule is the same regular expression as the backend's `StrongPasswordValidator`. Login and registration both store the returned access token through `signIn`, and the route guard then opens the app.
 
-### Backend contract (read from `foodlog-backend` `origin/develop` `62de283`, 2026-12-06)
+### Backend contract (read from `foodlog-backend` `origin/develop` `a8f75c5`, 2026-12-13)
 
-- `POST /auth/register` `{ email, password, confirmPassword }` → 201 `{ accessToken, refreshToken }`. `confirmPassword` is required; Figma has one password field, so the app sends the same value in both. 409 when the email is taken.
+- `POST /auth/register` `{ email, password, confirmPassword, timezone }` → 201 `{ accessToken, refreshToken }`. `confirmPassword` is required; Figma has one password field, so the app sends the same value in both. `timezone` is required (see "Time zone"). 409 when the email is taken. Registration also creates a default nutrition profile and a recommended target (see IMPLEMENTATION-PLAN.md).
 - `POST /auth/login` `{ email, password }` → 200 `{ accessToken, refreshToken }`, 401 for wrong credentials. The password is also checked against the strength rule, so a weak password gets a 400 (the app shows the same "Incorrect password" text).
 - `GET /auth/email-availability?email=` → `{ available }`. It does **not** normalize the email, while the database stores emails trimmed and lower-cased. The app always sends `email.trim().toLowerCase()` (`normalizeEmail`).
 - The access token is a JWT valid for 15 minutes, and the refresh token is valid for 30 days. Both lifetimes and the cookie path are backend environment settings; the values here are from its `.env.example`.
 - The refresh token is set as an `HttpOnly`, `SameSite=Strict` cookie `refresh_token_cookie` on `Path=/api/auth`. Since `e8f7a0b` (2026-12-06) it's also in the response body of register, login and refresh. The app ignores that field: its `AccessTokenResponse` type declares only `accessToken`. `Secure` is configurable and defaults to on, so local HTTP development needs `REFRESH_TOKEN_COOKIE_SECURE=false` in the backend `.env`. `POST /auth/refresh` still reads the token **only from the cookie**, and rotates it. Reusing an already rotated token revokes all of the user's sessions. Refresh errors: 401 (missing, expired, revoked) or 404 (unknown).
 - `POST /auth/logout` also reads only the cookie. It revokes the refresh token and always clears the cookie (204, also without a cookie; 401/404 for an invalid token). An issued access token stays valid until it expires.
-- `POST /auth/logout-all` and `DELETE /auth/delete-account` exist, but the app doesn't use them.
+- `PUT /auth/timezone?timezone=` changes the stored time zone. It needs the access token, has no body and answers 200 with an empty body. The app uses it (see "Time zone").
+- `POST /auth/logout-all` and `DELETE /auth/delete-account` (204) exist, but the app doesn't use them yet. Account deletion is planned (M-23).
 
 ### Session
 
 - `sessionStore` keeps the access token in memory and in SecureStore (`tokenStorage`). The app never reads or stores the refresh token itself; it relies on the native cookie store.
 - `AuthProvider` (mounted in the root layout under the QueryClientProvider) restores the session at startup while the splash screen stays up. A stored access token means signed in. It isn't checked with the backend at startup, so an expired one is refreshed on the first 401. A SecureStore read error counts as signed out.
-- `AuthProvider` also exposes `{ status, signIn, signOut }` through `useAuth()`, and registers the session handlers with the API client.
+- `AuthProvider` also exposes `{ status, signIn, signOut }` through `useAuth()`, and registers the session handlers with the API client. `signIn(accessToken, { acceptedTimeZone })` takes an optional zone the backend already stored (see "Time zone").
 - The root `RootNavigator` (`features/app-shell`) guards `(app)` and `(auth)` with `Stack.Protected`, and `(dev)/ui-kit` with `__DEV__`. It renders nothing until the session is restored. Welcome must stay `(auth)/index`: when the session ends on a signed-in screen, the guard falls back to "/", and only an `index` in the group resolves it (an `initialRouteName` or a top-level route ends on "Unmatched route"; `root-navigator-test.tsx` covers this).
 
 ### Refresh rules (`src/shared/api/client.ts`)
@@ -171,6 +174,29 @@ The forms use React Hook Form with the Zod schemas in `lib/validation.ts`. The p
 - A rejected refresh (401/404) ends the session: token and query cache cleared, back to Welcome. Any other failure (network error, timeout, 5xx) keeps the session and surfaces the error.
 - Logout calls `POST /auth/logout` and then always ends the local session, even if the request fails. If the request never reaches the backend, the refresh token stays valid there until it expires.
 
+### Time zone
+
+The backend uses the account's stored time zone to decide which calendar day a meal belongs to, for `GET /meals?date=` and `GET /nutrition/daily?date=`. Login doesn't send a zone, so the app sends it at registration (M-01) and keeps it in sync afterwards (M-02).
+
+**Which value is sent** (`features/auth/lib/time-zone.ts`, `getDeviceTimeZone()`). The backend accepts a value only if Java knows it and the database check on `users.timezone` allows it: `UTC` or `Region/City`. Offsets such as `GMT+3` or `+03:00` pass Java but fail the database check, so the backend answers 500 (BE-02). The helper picks the first option that works:
+
+1. The device's zone name from `Intl.DateTimeFormat().resolvedOptions().timeZone`, if it is `UTC` or `Region/City`. `Etc/Unknown` counts as no name.
+2. Otherwise a name built from the current offset, if it is a whole hour: UTC+3 becomes `Etc/GMT-3` (the sign is reversed on purpose in these names).
+3. Otherwise `UTC`, marked as a fallback (`isFallback: true`).
+
+**Registration** (`hooks/use-auth-mutations.ts`) reads the zone once, sends it, and passes it to `signIn(token, { acceptedTimeZone })` unless it was the fallback, so the sync doesn't send it a second time.
+
+**Sync** (`features/auth/session/time-zone-sync.ts`):
+
+- Runs when the session opens (login, registration, restored session) and when the app returns to the foreground while signed in. `AuthProvider` starts a sync session for each signed-in session and stops it when the session ends. There are no timers.
+- Sends `PUT /auth/timezone` only if the device's zone differs from the one accepted in this session. The `UTC` fallback is never sent, so it can't overwrite a correct zone. A device that is really on `UTC` is sent normally.
+- One request at a time: calls for the same zone share it, and a call for a newer zone waits for it first.
+- Errors: a 4xx other than 401, 408 or 429 marks that zone as rejected for the session, so it isn't sent again until the device reports another zone. Network errors, timeouts, 5xx, 401, 408 and 429 are retried at the next trigger. An expired token goes through the normal refresh in `apiRequest`.
+- All state belongs to one object per session, so a late answer from a previous session can't count for the next one. Logout discards it.
+- It never blocks the UI: it's fire-and-forget and never rejects. Each cold start sends one request, because the accepted zone is kept only in memory.
+
+**Device checks:** on Android in Expo Go, the zone name and offset updated after changing the device zone while the app was in the background, without a restart. **iOS is pending QA.** It doesn't block other tasks.
+
 ### Cookies in React Native
 
 From the Expo 58 and React Native 0.88 sources, not from device tests:
@@ -179,7 +205,7 @@ From the Expo 58 and React Native 0.88 sources, not from device tests:
 - iOS: the store is the shared `HTTPCookieStorage`.
 - Android: OkHttp forwards cookies to the WebView `CookieManager` through React Native's `ForwardingCookieHandler`. Its source warns that cookies "may be lost if the application is terminated before it syncs". With rotation, losing the new cookie means the next refresh fails and the user signs in again.
 
-**Unresolved: needs QA on real devices.** Neither item has a recorded result:
+**Unresolved: pending QA on real devices.** Neither item has a recorded result. They don't block other tasks, but should run before the onboarding session work (M-06), because a failure would change the session code (BE-11):
 
 1. **Android:** does the refresh cookie survive killing and restarting the app, especially right after login or a refresh?
 2. **iOS:** is the `SameSite=Strict` refresh cookie sent with the app's native requests?
@@ -245,7 +271,8 @@ If both apps reach the point of duplicating more than these files, extract `api`
 
 ## Testing strategy
 
-- **Unit:** the API client with its refresh rules, error parsing and query retry rules (`src/shared/api/__tests__`), and the auth requests and validation. Each feature adds tests for its API functions and non-trivial hooks.
+- **Unit:** the API client with its refresh rules, error parsing and query retry rules (`src/shared/api/__tests__`), the auth requests and validation, the device time zone rules (`time-zone-test.ts`) and the time zone sync (`time-zone-sync-test.ts`, including races between sessions). Each feature adds tests for its API functions and non-trivial hooks.
+- **Integration:** `auth-provider-test.tsx` runs `AuthProvider` with the real `apiRequest` and refresh handler against a mocked `fetch`, including the time zone sync on sign-in, restore and return to the foreground.
 - **Components:** React Native Testing Library for the shared UI, `AuthProvider` and screens with logic, such as form validation and the loading, empty and error states.
 - **Navigation:** `expo-router/testing-library` for the protected routes. `src/features/app-shell/__tests__/root-navigator-test.tsx` runs the real `RootNavigator` and auth stack with stub screens and covers a signed-out start, sign-in, sign-out, the session ending on "Log out?" and a signed-out deep link. The drawer navigator isn't tested, because Reanimated doesn't run under Jest here; `DrawerMenu` is tested on its own.
 - **Not covered by tests:** native behavior, such as the cookie store and iOS or Android text rendering. Check it on a device.
