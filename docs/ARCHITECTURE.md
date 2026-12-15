@@ -125,7 +125,21 @@ The client:
 - applies a timeout to each attempt (30 seconds by default, until the response arrives) and supports cancellation through `AbortSignal`;
 - turns every failed request into an `ApiError`. The one exception is a missing `EXPO_PUBLIC_API_URL`, which throws a `ConfigError` before anything is sent; `getErrorMessage` shows it as the generic "Something went wrong" text.
 
-On iOS and Android the global `fetch` is Expo's (`expo/fetch`), not React Native's: `expo/src/winter/runtime.native.ts` replaces it unless `EXPO_PUBLIC_USE_RN_FETCH` is set, and this project doesn't set it. For photo uploads, note that Expo's `fetch` accepts strings, `Blob`s and objects with a `bytes()` method as `FormData` parts. It throws on React Native's `{ uri, name, type }` file objects (`expo/src/winter/fetch/convertFormData.ts`). The planned approach, `File` from `expo-file-system`, is unproven until the M-14 device test. The backend detects the photo format from the file content and accepts only JPEG, PNG and WEBP, so iPhone HEIC photos must be converted to JPEG before upload; renaming the file isn't enough.
+On iOS and Android the global `fetch` is Expo's (`expo/fetch`), not React Native's: `expo/src/winter/runtime.native.ts` replaces it unless `EXPO_PUBLIC_USE_RN_FETCH` is set, and this project doesn't set it. For photo uploads, note that Expo's `fetch` accepts strings, `Blob`s and objects with a `bytes()` method as `FormData` parts. It throws on React Native's `{ uri, name, type }` file objects (`expo/src/winter/fetch/convertFormData.ts`). The backend detects the photo format from the file content and accepts only JPEG, PNG and WEBP, so iPhone HEIC photos must be converted to JPEG before upload; renaming the file isn't enough.
+
+### Photo upload (M-14 result)
+
+The M-14 spike proved one upload method on a real Android phone in Expo Go (SDK 58, 2026-12-15). iOS isn't verified yet (pending QA). The spike code is kept off `develop`.
+
+- **Method:** pass `File` objects from `expo-file-system` straight to `FormData.append("photo1", file)` and `("photo2", file)`, add `plateSize` and `plateType` as text parts, and send the form with `apiRequest` (`POST /meals`). Expo's `fetch` reads each `File` with `bytes()`, takes the part's filename from `name` and its content type from `type`, and sets `Content-Type: multipart/form-data; boundary=…` itself. `apiRequest` needs no change, so the token and the single refresh on a 401 apply as for any request.
+- **Timeout:** pass a longer `timeoutMs` for the upload; the spike used 120 seconds instead of the default 30.
+- **Memory and progress:** Expo's `fetch` builds the whole multipart body in memory and reports no upload progress. Show a spinner, not a percentage.
+- **Not suitable:** `File.upload()` and upload tasks send one file per request and bypass `apiRequest`'s token refresh, but the backend needs both photos in one request.
+- **Picking files:** on Android `File.pickFileAsync` returns `content://` files; `File.name` is the last part of the URI and may have no extension. That's fine for the backend, which detects the format from the content. M-15 replaces the picker with the camera and gallery.
+- **Measured:** two photos, 1.07 MB together, returned 202 in 1331 ms over the laptop's hotspot; the backend stored both as JPEG. Polling `GET /meals/{id}` followed the meal to a terminal status. In that run it was `FAILED` / `RECOGNITION_FAILED`, because the local backend's AI key was invalid, which isn't an upload problem.
+- **Compression:** not tested in M-14; the photos were sent as picked. **Initial recommendation, to validate in M-15:** resize to a long edge of about 1600–2048 px and save as JPEG with quality about 0.7–0.8. This stays well under the 10 MB per photo and 21 MB per request limits and keeps the in-memory body small. Tune it against recognition quality.
+- **Dependency:** `expo-file-system` isn't installed on `develop` yet; M-15 adds it with `npx expo install` (bundled in Expo Go for SDK 58).
+- **Not checked:** an upload with an expired access token (optional; the app refreshes only after a 401, so a large upload could fail before that).
 
 Response bodies aren't validated at runtime. Feature API modules declare TypeScript types that mirror the backend DTOs. If a response turns out to be unreliable, add a Zod schema in that feature's `api/` file.
 

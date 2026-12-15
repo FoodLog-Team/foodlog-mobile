@@ -8,23 +8,24 @@ The backend contract below is read from the source of `foodlog-backend` `origin/
 
 ## Status
 
-| Area                                    | Status                                                     |
-| --------------------------------------- | ---------------------------------------------------------- |
-| Auth: login, registration, session      | Done (PR #4)                                               |
-| Design system and app shell             | Done (PR #3); iOS input clipping fix (PR #5)               |
-| CI                                      | Done (PR #8)                                               |
-| M-01 Time zone at registration          | Done (PR #9). Android verified on a device; iOS pending QA |
-| M-02 Time zone sync                     | Done (PR #10). Android checked on a device; iOS pending QA |
-| M-03 Docs synced with the backend       | This document                                              |
-| Everything else (M-04 to M-26)          | Not started                                                |
-| Device QA (see "Pending device checks") | Pending; doesn't block other tasks                         |
+| Area                                         | Status                                                                                              |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Auth: login, registration, session           | Done (PR #4)                                                                                        |
+| Design system and app shell                  | Done (PR #3); iOS input clipping fix (PR #5)                                                        |
+| CI                                           | Done (PR #8)                                                                                        |
+| M-01 Time zone at registration               | Done (PR #9). Android verified on a device; iOS pending QA                                          |
+| M-02 Time zone sync                          | Done (PR #10). Android checked on a device; iOS pending QA                                          |
+| M-03 Docs synced with the backend            | Done (PR #11)                                                                                       |
+| M-14 Photo upload spike                      | Done for Android (see ARCHITECTURE.md, "Photo upload"); iOS pending QA. The spike code isn't merged |
+| Everything else (M-04 to M-13, M-15 to M-26) | Not started                                                                                         |
+| Device QA (see "Pending device checks")      | Pending; doesn't block other tasks                                                                  |
 
 ## Phases
 
 | Phase                   | Tasks                        | Main dependencies                                       |
 | ----------------------- | ---------------------------- | ------------------------------------------------------- |
-| 1. Contract sync        | M-01 ✅, M-02 ✅, M-03       | None                                                    |
-| 2. Upload proof         | M-14                         | Local backend with Groq and USDA keys                   |
+| 1. Contract sync        | M-01 ✅, M-02 ✅, M-03 ✅    | None                                                    |
+| 2. Upload proof         | M-14 ✅ (Android)            | Local backend with Groq and USDA keys                   |
 | 3. Onboarding           | M-05 to M-10; M-04           | DS-01 illustrations for M-04, M-08, M-10                |
 | 4. Shared data          | M-12                         | None                                                    |
 | 5. Scan and analysis    | M-15 to M-17                 | M-14; BE-10 answer; DS-02                               |
@@ -40,7 +41,7 @@ If phase 5 waits for answers, M-24, M-25, M-22 (a) and M-23 can come first: thei
 | ---- | -------------------------------------------------- | ------------------------------------------------------------- |
 | M-01 | Send the device time zone at registration ✅       | —                                                             |
 | M-02 | Keep the account time zone in sync ✅              | M-01                                                          |
-| M-03 | Sync the docs with the backend contract            | —                                                             |
+| M-03 | Sync the docs with the backend contract ✅         | —                                                             |
 | M-04 | Welcome screen with the new illustration           | DS-01                                                         |
 | M-05 | Nutrition profile data layer                       | —                                                             |
 | M-06 | Onboarding state and route guards                  | Refresh cookie device checks (a failure changes session code) |
@@ -51,7 +52,7 @@ If phase 5 waits for answers, M-24, M-25, M-22 (a) and M-23 can come first: thei
 | M-11 | Set a goal after skipping                          | **BE-01**; M-09, M-10, M-13, M-24                             |
 | M-12 | Nutrition target data layer                        | —                                                             |
 | M-13 | Scan Food home screen                              | M-02, M-12; design confirmation                               |
-| M-14 | Photo upload spike: two photos → 202 (Android)     | M-01                                                          |
+| M-14 | Photo upload spike: two photos → 202 (Android) ✅  | M-01                                                          |
 | M-15 | Take or choose two photos, convert HEIC to JPEG    | M-14; BE-10; DS-02                                            |
 | M-16 | Choose plate size and type, then upload            | M-15; BE-13 (not blocking)                                    |
 | M-17 | Track the analysis and show the result             | M-16; DS-02                                                   |
@@ -127,22 +128,23 @@ Meal name or type (Breakfast, Lunch…) and meal photo URLs (BE-07); changing pl
 
 ## Known backend issues and open questions
 
-| Ref   | Issue                                                                                                                       |
-| ----- | --------------------------------------------------------------------------------------------------------------------------- |
-| BE-01 | No field says whether the profile is still the default. Needed for the "Set your goal" reminder (M-11)                      |
-| BE-02 | Offsets such as `+03:00` pass validation but break the database check (500). The docs offer them. The app never sends them  |
-| BE-03 | A target outside 800–8000 kcal returns 500, for custom targets and for recommended ones from extreme profiles               |
-| BE-04 | Failed items and meals can't be rescued; fixing one of several failed items can leave a meal in `PROCESSING` until it fails |
-| BE-05 | `GET /meals?date=` has no guaranteed order. The app sorts by `createdAt`                                                    |
-| BE-06 | No endpoint returns the user's email                                                                                        |
-| BE-07 | No meal name, type or photo URLs                                                                                            |
-| BE-08 | No way to change plate or total weight after upload                                                                         |
-| BE-09 | The design's custom goal asks only for calories; the backend needs carbs, protein and fats                                  |
-| BE-10 | Are two photos always required?                                                                                             |
-| BE-11 | Only if the refresh cookie device checks fail: accept the refresh token outside the cookie                                  |
-| BE-12 | No shared HTTPS test backend for QA                                                                                         |
-| BE-13 | No protection against duplicate uploads after a timeout                                                                     |
-| —     | Existing migrations are edited in place, so local databases must be recreated after some updates                            |
+| Ref   | Issue                                                                                                                                                                                                                                                                                                          |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| BE-01 | No field says whether the profile is still the default. Needed for the "Set your goal" reminder (M-11)                                                                                                                                                                                                         |
+| BE-02 | Offsets such as `+03:00` pass validation but break the database check (500). The docs offer them. The app never sends them                                                                                                                                                                                     |
+| BE-03 | A target outside 800–8000 kcal returns 500, for custom targets and for recommended ones from extreme profiles                                                                                                                                                                                                  |
+| BE-04 | Failed items and meals can't be rescued; fixing one of several failed items can leave a meal in `PROCESSING` until it fails                                                                                                                                                                                    |
+| BE-05 | `GET /meals?date=` has no guaranteed order. The app sorts by `createdAt`                                                                                                                                                                                                                                       |
+| BE-06 | No endpoint returns the user's email                                                                                                                                                                                                                                                                           |
+| BE-07 | No meal name, type or photo URLs                                                                                                                                                                                                                                                                               |
+| BE-08 | No way to change plate or total weight after upload                                                                                                                                                                                                                                                            |
+| BE-09 | The design's custom goal asks only for calories; the backend needs carbs, protein and fats                                                                                                                                                                                                                     |
+| BE-10 | Are two photos always required?                                                                                                                                                                                                                                                                                |
+| BE-11 | Only if the refresh cookie device checks fail: accept the refresh token outside the cookie                                                                                                                                                                                                                     |
+| BE-12 | No shared HTTPS test backend for QA                                                                                                                                                                                                                                                                            |
+| BE-13 | No protection against duplicate uploads after a timeout                                                                                                                                                                                                                                                        |
+| BE-14 | `statusChangedAt` is set only at insert (`@CreationTimestamp`), so the cleanup counts its 1- and 5-minute limits from creation, not from the last status change. A slow analysis, or an item renamed more than a minute after creation, can be marked `FAILED`. Found during M-14; needs the backend developer |
+| —     | Existing migrations are edited in place, so local databases must be recreated after some updates                                                                                                                                                                                                               |
 
 ## Open design questions
 
@@ -160,12 +162,6 @@ None of these blocks other tasks.
 
 ## Next tasks
 
-1. **M-14: photo upload spike.** A time-boxed technical experiment, not a feature:
-   - Verify that `File` from `expo-file-system` works as a `FormData` part with Expo SDK 58.
-   - Verify that uploading two photos to `POST /meals` returns 202.
-   - Write down the working upload method and the compression settings.
-   - **Android:** run the verification on a real device. **iOS:** pending QA (no device or tester available now); this doesn't block the following tasks.
-   - Optional: an upload with an expired access token. Useful, but not required to finish M-14.
-   - Out of scope: production photo selection and image processing, including HEIC-to-JPEG conversion (M-15). The experiment code isn't merged.
-2. **M-05 to M-10: profile data layer and onboarding**, as described in "Onboarding approach".
+1. **M-05: nutrition profile data layer.** No blockers: the backend is ready and no design is needed. It starts the onboarding chain.
+2. **M-06 to M-10: onboarding**, as described in "Onboarding approach". Before M-06, run the Android refresh cookie check (see "Pending device checks"); it doesn't block M-05.
 3. **M-04: Welcome screen**, when the illustrations (DS-01) arrive.
