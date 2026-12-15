@@ -17,6 +17,13 @@ import {
 /** Not designed in Figma [U]. Happens only if the email was registered meanwhile. */
 export const EMAIL_TAKEN_MESSAGE = "This email is already in use. Go back and log in instead.";
 
+/** Not designed in Figma [U]. The backend rejected the time zone the app sent. */
+export const TIME_ZONE_MESSAGE =
+  "We couldn't use your phone's time zone. Check it in your phone's settings and try again.";
+
+/** The backend's message for an unknown zone. This error has no field errors. */
+const INVALID_TIME_ZONE = "Invalid timezone";
+
 /**
  * Figma "Create a password": registration for a new email. Figma has one password field,
  * so the API call sends it as both `password` and `confirmPassword`.
@@ -86,7 +93,10 @@ function registerErrorMessage(error: unknown): string {
       return EMAIL_TAKEN_MESSAGE;
     }
     if (error.status === 400) {
-      const { password, email } = error.fieldErrors;
+      const { password, email, timezone } = error.fieldErrors;
+      if (timezone || error.message === INVALID_TIME_ZONE) {
+        return TIME_ZONE_MESSAGE;
+      }
       return password?.[0] ?? email?.[0] ?? getErrorMessage(error);
     }
   }

@@ -15,6 +15,8 @@ beforeEach(() => {
   globalThis.fetch = fetchMock;
 });
 
+afterEach(() => jest.restoreAllMocks());
+
 function lastCall() {
   const [url, init] = fetchMock.mock.calls.at(-1) as [
     string,
@@ -44,7 +46,11 @@ describe("auth api", () => {
     expect(init.headers.Authorization).toBeUndefined();
   });
 
-  it("registers with confirmPassword equal to the single Figma password", async () => {
+  it("registers with confirmPassword equal to the single Figma password and the device time zone", async () => {
+    jest
+      .spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+      .mockReturnValue({ timeZone: "Europe/Kyiv" } as Intl.ResolvedDateTimeFormatOptions);
+
     await register("new@example.com", "Secret#123");
 
     expect(lastCall().url).toBe(`${BASE_URL}/auth/register`);
@@ -52,6 +58,7 @@ describe("auth api", () => {
       email: "new@example.com",
       password: "Secret#123",
       confirmPassword: "Secret#123",
+      timezone: "Europe/Kyiv",
     });
   });
 

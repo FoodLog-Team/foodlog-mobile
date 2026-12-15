@@ -4,7 +4,11 @@ import type { ReactElement } from "react";
 
 import { INCORRECT_PASSWORD_MESSAGE, INVALID_EMAIL_MESSAGE } from "../../lib/validation";
 import { AuthContext, type AuthContextValue } from "../../session/auth-provider";
-import { CreatePasswordScreen, EMAIL_TAKEN_MESSAGE } from "../create-password-screen";
+import {
+  CreatePasswordScreen,
+  EMAIL_TAKEN_MESSAGE,
+  TIME_ZONE_MESSAGE,
+} from "../create-password-screen";
 import { EmailScreen } from "../email-screen";
 import { LoginScreen } from "../login-screen";
 
@@ -150,6 +154,14 @@ describe("LoginScreen", () => {
 });
 
 describe("CreatePasswordScreen", () => {
+  beforeEach(() => {
+    jest
+      .spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+      .mockReturnValue({ timeZone: "Europe/Kyiv" } as Intl.ResolvedDateTimeFormatOptions);
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
   it("enables Continue only for a password that meets the rule", async () => {
     mockParams = { email: "new@example.com" };
     await renderScreen(<CreatePasswordScreen />);
@@ -162,7 +174,7 @@ describe("CreatePasswordScreen", () => {
     await waitFor(() => expect(continueButton("Continue")).toBeEnabled());
   });
 
-  it("registers with confirmPassword = password and signs in", async () => {
+  it("registers with confirmPassword = password and the time zone, and signs in", async () => {
     mockParams = { email: "new@example.com" };
     fetchMock.mockResolvedValue(json({ accessToken: "jwt" }, 201));
     await renderScreen(<CreatePasswordScreen />);
@@ -177,7 +189,27 @@ describe("CreatePasswordScreen", () => {
       email: "new@example.com",
       password: "Secret#123",
       confirmPassword: "Secret#123",
+      timezone: "Europe/Kyiv",
     });
+  });
+
+  it.each([
+    ["an unknown zone", { status: 400, message: "Invalid timezone" }],
+    [
+      "a missing zone",
+      { status: 400, message: "Validation failed", errors: { timezone: ["must not be blank"] } },
+    ],
+  ])("explains a 400 for %s", async (_case, body) => {
+    mockParams = { email: "new@example.com" };
+    fetchMock.mockResolvedValue(json(body, 400));
+    await renderScreen(<CreatePasswordScreen />);
+
+    await fireEvent.changeText(screen.getByLabelText("Enter your password"), "Secret#123");
+    await waitFor(() => expect(continueButton("Continue")).toBeEnabled());
+    await fireEvent.press(continueButton("Continue"));
+
+    expect(await screen.findByText(TIME_ZONE_MESSAGE)).toBeOnTheScreen();
+    expect(auth.signIn).not.toHaveBeenCalled();
   });
 
   it("explains a 409 (email registered meanwhile)", async () => {

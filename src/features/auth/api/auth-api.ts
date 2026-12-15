@@ -1,6 +1,7 @@
 import { apiRequest } from "@/shared/api/client";
 
 import { normalizeEmail } from "../lib/email";
+import { getDeviceTimeZone } from "../lib/time-zone";
 import type {
   AccessTokenResponse,
   EmailAvailabilityResponse,
@@ -32,13 +33,15 @@ export function login(email: string, password: string): Promise<AccessTokenRespo
 
 /**
  * POST /auth/register. Figma has a single password field, so the same value goes into
- * `confirmPassword`. 409 means the email is already registered.
+ * `confirmPassword`. The device's time zone is sent too. 409 means the email is already
+ * registered.
  */
 export function register(email: string, password: string): Promise<AccessTokenResponse> {
   const body: RegisterRequest = {
     email: normalizeEmail(email),
     password,
     confirmPassword: password,
+    timezone: getDeviceTimeZone().timeZone,
   };
   return apiRequest<AccessTokenResponse>("/auth/register", {
     method: "POST",
