@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 
 import { checkEmailAvailability, login, register } from "../api/auth-api";
+import { getDeviceTimeZone } from "../lib/time-zone";
 import { useAuth } from "./use-auth";
 
 // Mutations rather than queries: each runs on a button press, and the email must not end up
@@ -26,8 +27,14 @@ export function useLoginMutation() {
 export function useRegisterMutation() {
   const { signIn } = useAuth();
   return useMutation({
-    mutationFn: ({ email, password }: Credentials) => register(email, password),
-    onSuccess: ({ accessToken }) => signIn(accessToken),
+    mutationFn: async ({ email, password }: Credentials) => {
+      const timeZone = getDeviceTimeZone();
+      const { accessToken } = await register(email, password, timeZone.timeZone);
+      // The backend now has this zone, so the time zone sync needn't send it again. A UTC
+      // fallback doesn't count: the sync replaces it once the device gives a real zone.
+      return { accessToken, acceptedTimeZone: timeZone.isFallback ? undefined : timeZone.timeZone };
+    },
+    onSuccess: ({ accessToken, acceptedTimeZone }) => signIn(accessToken, { acceptedTimeZone }),
   });
 }
 

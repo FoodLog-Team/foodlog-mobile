@@ -1,4 +1,11 @@
-import { checkEmailAvailability, login, logout, refreshAccessToken, register } from "../auth-api";
+import {
+  checkEmailAvailability,
+  login,
+  logout,
+  refreshAccessToken,
+  register,
+  updateTimeZone,
+} from "../auth-api";
 
 const BASE_URL = "http://test.local/api";
 let fetchMock: jest.Mock;
@@ -14,8 +21,6 @@ beforeEach(() => {
   );
   globalThis.fetch = fetchMock;
 });
-
-afterEach(() => jest.restoreAllMocks());
 
 function lastCall() {
   const [url, init] = fetchMock.mock.calls.at(-1) as [
@@ -46,12 +51,8 @@ describe("auth api", () => {
     expect(init.headers.Authorization).toBeUndefined();
   });
 
-  it("registers with confirmPassword equal to the single Figma password and the device time zone", async () => {
-    jest
-      .spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
-      .mockReturnValue({ timeZone: "Europe/Kyiv" } as Intl.ResolvedDateTimeFormatOptions);
-
-    await register("new@example.com", "Secret#123");
+  it("registers with confirmPassword equal to the single Figma password and the time zone", async () => {
+    await register("new@example.com", "Secret#123", "Europe/Kyiv");
 
     expect(lastCall().url).toBe(`${BASE_URL}/auth/register`);
     expect(lastCall().body).toEqual({
@@ -60,6 +61,17 @@ describe("auth api", () => {
       confirmPassword: "Secret#123",
       timezone: "Europe/Kyiv",
     });
+  });
+
+  it("updates the time zone with a PUT, an encoded query parameter and no body", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 200 }));
+
+    await expect(updateTimeZone("Etc/GMT-3")).resolves.toBeUndefined();
+
+    const { url, init } = lastCall();
+    expect(url).toBe(`${BASE_URL}/auth/timezone?timezone=Etc%2FGMT-3`);
+    expect(init.method).toBe("PUT");
+    expect(init.body).toBeUndefined();
   });
 
   it("refreshes and logs out with the cookie only (no body, credentials included)", async () => {
