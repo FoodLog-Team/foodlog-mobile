@@ -1,118 +1,171 @@
 # MVP implementation plan
 
-Each step is its own branch from `develop` and its own pull request. The order follows the dependencies between features.
+Each task is its own branch from `develop` and its own pull request.
 
-Endpoints are from `foodlog-backend` `origin/develop` at commit `62de283` (2026-12-06, read from the source). They're relative to `EXPO_PUBLIC_API_URL`, which includes `/api`. All of them need `Authorization: Bearer <accessToken>`, except register, login, refresh, logout and the email availability check.
+Task references (`M-xx` for mobile, `BE-xx` for backend, `DS-xx` for design) are draft references from the team roadmap, not Jira keys. The roadmap itself (`FOODLOG-MOBILE-ROADMAP.md`, kept outside this repository) also holds the Figma frame references, QA scenarios and estimates.
+
+The backend contract below is read from the source of `foodlog-backend` `origin/develop` at `a8f75c5` (2026-12-13). Paths are relative to `EXPO_PUBLIC_API_URL`, which includes `/api`. Every endpoint needs `Authorization: Bearer <accessToken>`, except register, login, refresh, logout and the email availability check.
 
 ## Status
 
-| Step                     | Status                                                         |
-| ------------------------ | -------------------------------------------------------------- |
-| 1. Auth                  | Done (PR #4); refresh cookie checks on devices are still open  |
-| 2. Design system         | Done (PR #3)                                                   |
-| 3. Profile onboarding    | Not started; blocked by the missing `GET /nutrition-profile`   |
-| 4. Nutrition goals       | Not started; depends on step 3                                 |
-| 5. Meal analysis         | **Next**                                                       |
-| 6. Meals                 | Not started; depends on step 5                                 |
-| 7. Dashboard, 8. History | Not started; blocked by missing endpoints (see Backend status) |
-| 9. MVP hardening         | Not started                                                    |
+| Area                                    | Status                                                     |
+| --------------------------------------- | ---------------------------------------------------------- |
+| Auth: login, registration, session      | Done (PR #4)                                               |
+| Design system and app shell             | Done (PR #3); iOS input clipping fix (PR #5)               |
+| CI                                      | Done (PR #8)                                               |
+| M-01 Time zone at registration          | Done (PR #9). Android verified on a device; iOS pending QA |
+| M-02 Time zone sync                     | Done (PR #10). Android checked on a device; iOS pending QA |
+| M-03 Docs synced with the backend       | This document                                              |
+| Everything else (M-04 to M-26)          | Not started                                                |
+| Device QA (see "Pending device checks") | Pending; doesn't block other tasks                         |
 
-## Backend status
+## Phases
 
-| Needed by the app                                                               | Backend today                                                                                                                                                                                                 |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Register, login                                                                 | `POST /auth/register`, `POST /auth/login` → `{ accessToken, refreshToken }` ✅ (the app uses only `accessToken`); `GET /auth/email-availability` → `{ available }` ✅ (does not normalize the email)          |
-| Refresh session                                                                 | `POST /auth/refresh` ⚠️ returns both tokens but reads the refresh token only from the `HttpOnly` cookie; used through the native cookie store, device checks pending (see ARCHITECTURE.md)                    |
-| Logout                                                                          | `POST /auth/logout` ✅; `POST /auth/logout-all` and `DELETE /auth/delete-account` also exist, not used by the app                                                                                             |
-| Create / update nutrition profile                                               | `POST /nutrition-profile`, `PATCH /nutrition-profile` ✅                                                                                                                                                      |
-| Read nutrition profile (to know if onboarding is done, prefill profile editing) | ❌ no `GET` endpoint                                                                                                                                                                                          |
-| Target recommendations, current target, custom target                           | `POST /nutrition-target/recommendations`, `GET /nutrition-target`, `PUT /nutrition-target/custom` ✅ (custom kcal is derived from macros)                                                                     |
-| Upload meal photos for analysis                                                 | `POST /meals` (multipart `photo1` and `photo2`, **both required**; JPEG, PNG or WEBP, up to 10 MB each; optional `plateSize` SMALL/MEDIUM/LARGE, default MEDIUM) → 202 `{ id, analysisStatus, createdAt }` ✅ |
-| Read analysis result                                                            | `GET /meals/{id}` → `{ id, status, processingError, grams, aiConfidence, total, items[] }` ✅. Asynchronous: `status` is PENDING or PROCESSING until it becomes COMPLETED or FAILED, so poll                  |
-| Edit detected items                                                             | add `POST /meals/{id}/products`, rename `PUT …/products/{pid}/name`, weight `PUT …/products/{pid}/weight`, nutrition `PATCH …/products/{pid}/nutrition`, delete `DELETE …/products/{pid}` ✅                  |
-| Delete a meal                                                                   | `DELETE /meals/{id}` ✅                                                                                                                                                                                       |
-| List meals for a day, daily totals (diary, dashboard, history)                  | ❌                                                                                                                                                                                                            |
-| Meal name / meal type (Breakfast, Lunch…), plate type, meal photo URLs          | ❌ not in the API (all shown in Figma)                                                                                                                                                                        |
-| Activity levels                                                                 | ✅ 4 values (`SEDENTARY`, `LIGHTLY_ACTIVE`, `MODERATELY_ACTIVE`, `VERY_ACTIVE`), as many as the Figma cards                                                                                                   |
+| Phase                   | Tasks                        | Main dependencies                                       |
+| ----------------------- | ---------------------------- | ------------------------------------------------------- |
+| 1. Contract sync        | M-01 ✅, M-02 ✅, M-03       | None                                                    |
+| 2. Upload proof         | M-14                         | Local backend with Groq and USDA keys                   |
+| 3. Onboarding           | M-05 to M-10; M-04           | DS-01 illustrations for M-04, M-08, M-10                |
+| 4. Shared data          | M-12                         | None                                                    |
+| 5. Scan and analysis    | M-15 to M-17                 | M-14; BE-10 answer; DS-02                               |
+| 6. Home, editing, diary | M-13, M-18 to M-21           | BE-04 for failed items; BE-07 for meal names and photos |
+| 7. Profile and goals    | M-24, M-25, M-22, M-23, M-11 | BE-09 for M-22 (b); BE-01 for M-11                      |
+| 8. Stabilization        | M-26                         | All features; BE-12                                     |
 
-The ❌ rows block the diary, dashboard, history and the onboarding gate. Agree on their request and response formats with the backend team before building those screens. Don't build against guessed endpoints.
+If phase 5 waits for answers, M-24, M-25, M-22 (a) and M-23 can come first: their backend is ready.
 
-## Steps
+## Tasks
 
-### 1. Auth: login, registration, session (done: PR #4)
+| Task | Summary                                            | Depends on                                                    |
+| ---- | -------------------------------------------------- | ------------------------------------------------------------- |
+| M-01 | Send the device time zone at registration ✅       | —                                                             |
+| M-02 | Keep the account time zone in sync ✅              | M-01                                                          |
+| M-03 | Sync the docs with the backend contract            | —                                                             |
+| M-04 | Welcome screen with the new illustration           | DS-01                                                         |
+| M-05 | Nutrition profile data layer                       | —                                                             |
+| M-06 | Onboarding state and route guards                  | Refresh cookie device checks (a failure changes session code) |
+| M-07 | Birth date, sex and measurements steps             | M-05, M-06                                                    |
+| M-08 | Activity level and weight goal steps               | M-06, DS-01                                                   |
+| M-09 | Save the answers with one `PATCH`                  | M-07, M-08; BE-03 for extreme profiles (not blocking)         |
+| M-10 | "Set up or skip" screen                            | M-06, M-07, DS-01, confirmed texts                            |
+| M-11 | Set a goal after skipping                          | **BE-01**; M-09, M-10, M-13, M-24                             |
+| M-12 | Nutrition target data layer                        | —                                                             |
+| M-13 | Scan Food home screen                              | M-02, M-12; design confirmation                               |
+| M-14 | Photo upload spike: two photos → 202 (Android)     | M-01                                                          |
+| M-15 | Take or choose two photos, convert HEIC to JPEG    | M-14; BE-10; DS-02                                            |
+| M-16 | Choose plate size and type, then upload            | M-15; BE-13 (not blocking)                                    |
+| M-17 | Track the analysis and show the result             | M-16; DS-02                                                   |
+| M-18 | Edit and delete recognized ingredients             | M-17; DS-03; BE-04 for failed items                           |
+| M-19 | Add an ingredient manually                         | M-18; DS-03; BE-04 for failed meals                           |
+| M-20 | Food Diary by day                                  | M-02, M-12, M-17; DS-03; BE-07 for names and photos           |
+| M-21 | Open, edit and delete a diary meal                 | M-18, M-20                                                    |
+| M-22 | Edit the calorie goal: (a) recommended, (b) custom | M-05, M-12, M-24; **BE-09** for (b)                           |
+| M-23 | Delete the account                                 | M-24 (the button lives there)                                 |
+| M-24 | Profile screen                                     | M-05, M-12; email and initials hidden until BE-06             |
+| M-25 | Edit personal information                          | M-07, M-24                                                    |
+| M-26 | Stabilize for the MVP release                      | All features; BE-12                                           |
 
-- Done: the Figma email-first flow (Welcome → email → availability check → login or create password), the "Log out?" confirmation opened from Profile, SecureStore session, `Stack.Protected` guards, single-flight token refresh with one retry, and tests (client refresh rules, API request shapes, validation, session provider, screens, route guards).
-- Open: device checks of the refresh cookie on Android and iOS (see ARCHITECTURE.md, "Cookies in React Native").
-- Open: confirm on an iPhone that the Email and Password fields no longer clip letters such as g, y and p while typing (fix merged in PR #5, no device result recorded yet).
-- After registration the user lands on the app home; the onboarding gate comes with step 3.
+## Onboarding approach (planned, M-05 to M-11)
 
-### 2. Design system pass (done: PR #3)
+- Registration creates a default profile (25 years, male, 170 cm, 70 kg, sedentary, maintain weight) and a target calculated from it. So every user has a profile, and its existence says nothing. The app must never compare values with these defaults to guess whether the user set them.
+- **Two separate signals:**
+  - **"The offer is still open"** is a flag on the device, set at registration and cleared by finishing or skipping. It alone controls the forced "set up or skip" offer right after registration. Login sets it to "no", so onboarding never opens after login.
+  - **"The profile is personal"** would come from the backend (BE-01). It only controls the "Set your goal" reminder (M-11), never the route guard: a user who skipped sends no request, so a backend signal would force them back into onboarding.
+- The steps collect birth date and sex, measurements, activity level, then weight goal, and save everything with one `PATCH /nutrition-profile` at the end. The backend recalculates the target in RECOMMENDED mode. Skip sends no request.
+- Known limit: after a reinstall (Android) or on another phone the offer isn't shown again; the goal can still be edited in Profile.
 
-- Done: Figma tokens (colors, type scale, radii, sizes), fonts, icons, the `src/shared/ui` kit and the dev-only `/ui-kit` gallery. See ARCHITECTURE.md, "Theme and design tokens".
-- Done: the app shell. That's the drawer navigation (`src/features/app-shell`, a full-screen menu with Scan food, Food Diary and Profile, plus the support email; no language switch) and `AppHeader` (logo + burger, or back + close). The three destinations are placeholders until their features are built.
-- Open with the designer: the values tagged [U] in `src/shared/theme/tokens.js`.
+## Backend contract (`a8f75c5`)
 
-### 3. Profile onboarding
+### Auth and time zone
 
-Depends on step 1, and on a `GET /nutrition-profile` endpoint (or another agreed way to know whether a profile exists).
+Details in ARCHITECTURE.md, "Authentication" and "Time zone".
 
-- Form for the profile fields from `CreateUserNutritionProfileRequestDto`, plus editing via `PATCH`.
-- After registration, send users without a profile to onboarding.
+| Endpoint                              | Contract                                                                                                                       |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `POST /auth/register`                 | `{ email, password, confirmPassword, timezone }` → 201 `{ accessToken, refreshToken }`. Creates the default profile and target |
+| `POST /auth/login`                    | `{ email, password }` → 200 `{ accessToken, refreshToken }`                                                                    |
+| `POST /auth/refresh`, `/auth/logout`  | Read the refresh token only from the `HttpOnly` cookie `refresh_token_cookie` (`Path=/api/auth`). Refresh rotates it           |
+| `GET /auth/email-availability?email=` | `{ available }`. Doesn't normalize the email; the app does                                                                     |
+| `PUT /auth/timezone?timezone=`        | No body → 200, empty. 400 "Invalid timezone" for a zone Java doesn't know. Used by the M-02 sync                               |
+| `POST /auth/logout-all`               | Exists; not used                                                                                                               |
+| `DELETE /auth/delete-account`         | 204. Planned (M-23)                                                                                                            |
 
-### 4. Nutrition goals
+### Nutrition profile and target
 
-Depends on step 3.
+| Endpoint                                 | Contract                                                                                                                                                                                                                                                                                                                      |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /nutrition-profile`                 | `{ userId, dateOfBirth, height, weight, sex, activityLevel, weightGoal }`                                                                                                                                                                                                                                                     |
+| `PATCH /nutrition-profile`               | Any subset of `dateOfBirth` (18 or older), `height` (whole cm, 120–230), `weight` (kg, 30–300), `sex` (`MALE`, `FEMALE`), `activityLevel` (`SEDENTARY`, `LIGHTLY_ACTIVE`, `MODERATELY_ACTIVE`, `VERY_ACTIVE`), `weightGoal` (`LOSE_WEIGHT`, `MAINTAIN_WEIGHT`, `GAIN_WEIGHT`). In RECOMMENDED mode it recalculates the target |
+| No `POST /nutrition-profile`             | Removed: the profile is created at registration                                                                                                                                                                                                                                                                               |
+| `GET /nutrition-target`                  | `{ kcal, carbs, protein, fats, targetMode, formulaType, calculationType }`; `targetMode` is `RECOMMENDED` or `CUSTOM`                                                                                                                                                                                                         |
+| `POST /nutrition-target/recommendations` | `{ formulaType: "MIFFLIN_ST_JEOR", calculationType: "BASIC" }` → the target; switches back to RECOMMENDED                                                                                                                                                                                                                     |
+| `PUT /nutrition-target/custom`           | `{ carbs (1–1000), protein (1–500), fats (1–500) }` in grams → the target; the backend calculates kcal                                                                                                                                                                                                                        |
 
-- Show recommendations, choose the target mode, enter a custom target, show the current target.
+The target uses `fats`; meals and daily totals use `fat`.
 
-### 5. Meal analysis: photo to detected items (next)
+### Meals
 
-Depends on step 1 and the analysis read endpoint. Both are ready.
+| Endpoint                                                        | Contract                                                                                                                                                                                                        |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /meals` (multipart)                                       | `photo1`, `photo2`, `plateSize` (`SMALL` 22 cm, `MEDIUM` 26 cm, `LARGE` 30 cm) and `plateType` (`DINNER_PLATE`, `SIDE_PLATE`, `DEEP_PLATE`, `BOWL`), **all required** → 202 `{ id, analysisStatus, createdAt }` |
+| `GET /meals/{id}`                                               | `{ id, createdAt, status, processingError, grams, aiConfidence, total, items[] }`; each item `{ id, name, grams, total, per100g, status }`; `total` and `per100g` are `{ kcal, carbs, protein, fat }`           |
+| `GET /meals?date=YYYY-MM-DD`                                    | The day's meals, same shape as above                                                                                                                                                                            |
+| `GET /nutrition/daily?date=YYYY-MM-DD`                          | `{ date, kcal, carbs, protein, fat }`                                                                                                                                                                           |
+| `POST /meals/{id}/products`                                     | `{ name, weight }` → 202 `{ id, status }`; nutrition is looked up asynchronously                                                                                                                                |
+| `PUT /meals/{id}/products/{productId}/name`                     | `{ name }` → 202 (new lookup) or 204 (same name)                                                                                                                                                                |
+| `PUT /meals/{id}/products/{productId}/weight`                   | `{ weight }` (above 0) → the item                                                                                                                                                                               |
+| `PATCH /meals/{id}/products/{productId}/nutrition`              | Any of `kcalPer100g`, `carbsPer100g`, `proteinPer100g`, `fatPer100g` (0 or more) → the item                                                                                                                     |
+| `DELETE /meals/{id}/products/{productId}`, `DELETE /meals/{id}` | 204. Deleting a meal also deletes its photos                                                                                                                                                                    |
 
-Settle these before building the upload:
+- **Photos:** JPEG, PNG or WEBP, detected from the file content; up to 10 MB each and 21 MB per request. iPhone HEIC photos are rejected, so the app must convert them to JPEG before upload (M-15); renaming isn't enough.
+- **Analysis lifecycle:** a meal is saved at upload; there is no confirm step, and discarding means deleting. `status` goes `PENDING` → `PROCESSING` → `COMPLETED` or `FAILED`, so the app polls `GET /meals/{id}`. `processingError` is `RECOGNITION_FAILED`, `NO_FOOD_DETECTED`, `FOOD_NOT_RECOGNIZED` or `NUTRITION_FETCHING_FAILED`. Items are `PENDING`, `COMPLETED` or `FAILED`; a `COMPLETED` meal can still contain `FAILED` items, so its totals are incomplete. The backend marks meals `FAILED` after about 5 minutes in `PENDING` or 1 minute in `PROCESSING`, and items after 1 minute in `PENDING`.
+- **Days:** `GET /meals?date=` and `GET /nutrition/daily?date=` compute the day in the account's **stored** time zone, which is why M-02 must land before Home and Diary (M-13, M-20).
 
-- **File parts in `FormData`.** The usual React Native form, `formData.append("photo1", { uri, name, type })`, does **not** work in this project. Expo SDK 58 replaces the global `fetch` with its own, which throws `Unsupported FormDataPart implementation` for such a part. `apiRequest` reports that as a network error, so the user would see "Can't reach the server" although nothing was sent.
-  - Expo's `fetch` accepts a `Blob` or an object with a `bytes()` method. `File` from `expo-file-system` should fit, but that package is only installed through `expo`, so it would have to be added as a direct dependency.
-  - No upload has been tried yet. Verify the chosen approach with a real photo against the running backend, on Android and iOS, with this project's SDK version and settings (`EXPO_PUBLIC_USE_RN_FETCH`, which switches back to React Native's `fetch`, is not set).
-  - Passing Jest tests don't prove it: they mock `fetch`, and `jest-expo` replaces Expo's `FormData` patch.
-- **Two photos.** The backend requires both `photo1` and `photo2`. Check that the Figma flow collects two photos, or agree on a change with the backend team.
+### Not in the backend yet
 
-Then build:
+Meal name or type (Breakfast, Lunch…) and meal photo URLs (BE-07); changing plate size, plate type or total weight after upload (BE-08); the signed-in user's email (BE-06); a "personalized profile" marker (BE-01); password reset or change (product decision).
 
-- Pick or take photos (`expo-image-picker`, which works in Expo Go; confirm the version with `npx expo install`).
-- Choose the plate size and upload as multipart.
-- Poll the analysis status with TanStack Query `refetchInterval` until it is COMPLETED or FAILED, with a cancel option.
-- Review screen for the detected items.
+## Known backend issues and open questions
 
-### 6. Meals: edit, save, delete
+| Ref   | Issue                                                                                                                       |
+| ----- | --------------------------------------------------------------------------------------------------------------------------- |
+| BE-01 | No field says whether the profile is still the default. Needed for the "Set your goal" reminder (M-11)                      |
+| BE-02 | Offsets such as `+03:00` pass validation but break the database check (500). The docs offer them. The app never sends them  |
+| BE-03 | A target outside 800–8000 kcal returns 500, for custom targets and for recommended ones from extreme profiles               |
+| BE-04 | Failed items and meals can't be rescued; fixing one of several failed items can leave a meal in `PROCESSING` until it fails |
+| BE-05 | `GET /meals?date=` has no guaranteed order. The app sorts by `createdAt`                                                    |
+| BE-06 | No endpoint returns the user's email                                                                                        |
+| BE-07 | No meal name, type or photo URLs                                                                                            |
+| BE-08 | No way to change plate or total weight after upload                                                                         |
+| BE-09 | The design's custom goal asks only for calories; the backend needs carbs, protein and fats                                  |
+| BE-10 | Are two photos always required?                                                                                             |
+| BE-11 | Only if the refresh cookie device checks fail: accept the refresh token outside the cookie                                  |
+| BE-12 | No shared HTTPS test backend for QA                                                                                         |
+| BE-13 | No protection against duplicate uploads after a timeout                                                                     |
+| —     | Existing migrations are edited in place, so local databases must be recreated after some updates                            |
 
-Depends on step 5. The meal edit and delete endpoints exist.
+## Open design questions
 
-- Edit detected items and weights. Nutrition values come from the backend's recalculation, never from the client.
-- Save, edit and delete, invalidating the meals, dashboard and history queries.
+- The drawer menu shows "Need help?" with the support email. It was in Figma when the menu was built; the current Figma may have dropped it. The app keeps it until the designer confirms.
+- Texts and buttons of the "set up or skip" offer, the onboarding and goal illustrations (DS-01), where the second photo is added and the analysis states (DS-02), Home, results and Diary details (DS-03), Profile field errors and the custom goal (DS-04).
 
-### 7. Dashboard
+## Pending device checks
 
-Depends on steps 4 and 6, and on the daily totals endpoint.
+None of these blocks other tasks.
 
-- Today's calories and macros against the target, today's meals, loading, empty and error states.
+- **Refresh cookie** on Android (survives an app restart) and iOS (`SameSite=Strict` cookie sent). See ARCHITECTURE.md, "Cookies in React Native". Run before M-06, because a failure changes the session code (BE-11).
+- **iOS time zone:** registration saves the iPhone's zone (M-01), and the sync picks up a zone change while the app is in the background (M-02).
+- **iOS input clipping:** letters such as g, y and p aren't cut off in the Email and Password fields (PR #5).
+- **iOS photo upload (M-14):** no iOS device or tester is available now, so M-14 is verified on Android only.
 
-### 8. History
+## Next tasks
 
-Depends on step 6 and the meal list endpoint.
-
-- Browse past days, see a day's meals, open a meal for editing.
-
-### 9. MVP hardening
-
-- Error and empty states reviewed on every screen.
-- Accessibility pass (labels, touch targets, dynamic font size).
-- Testing on a physical Android and iOS device.
-- App icon and splash screen from the design.
-- EAS Build configuration for internal distribution (a separate decision: it needs an Expo account).
-
-## Recommended next task
-
-Step 5 (meal analysis). It needs only auth, which is done, and endpoints that exist. Start with the two open questions listed there, because they decide how photos are picked and sent.
-
-Meanwhile, ask the backend team for `GET /nutrition-profile` (step 3) and for the meal list and daily totals (steps 7 and 8), and run the open device checks from step 1.
+1. **M-14: photo upload spike.** A time-boxed technical experiment, not a feature:
+   - Verify that `File` from `expo-file-system` works as a `FormData` part with Expo SDK 58.
+   - Verify that uploading two photos to `POST /meals` returns 202.
+   - Write down the working upload method and the compression settings.
+   - **Android:** run the verification on a real device. **iOS:** pending QA (no device or tester available now); this doesn't block the following tasks.
+   - Optional: an upload with an expired access token. Useful, but not required to finish M-14.
+   - Out of scope: production photo selection and image processing, including HEIC-to-JPEG conversion (M-15). The experiment code isn't merged.
+2. **M-05 to M-10: profile data layer and onboarding**, as described in "Onboarding approach".
+3. **M-04: Welcome screen**, when the illustrations (DS-01) arrive.
