@@ -1,7 +1,6 @@
 import { apiRequest } from "@/shared/api/client";
 
 import { normalizeEmail } from "../lib/email";
-import { getDeviceTimeZone } from "../lib/time-zone";
 import type {
   AccessTokenResponse,
   EmailAvailabilityResponse,
@@ -9,8 +8,8 @@ import type {
   RegisterRequest,
 } from "./types";
 
-// All auth endpoints are public: they send no access token and never trigger a token
-// refresh themselves (`authenticated: false`). Refresh and logout rely on the HttpOnly
+// The auth endpoints below are public, except `updateTimeZone`: they send no access token and
+// never trigger a token refresh themselves (`authenticated: false`). Refresh and logout rely on the HttpOnly
 // refresh cookie, which the client's `credentials: "include"` lets the native cookie store send.
 
 /** GET /auth/email-availability: decides between "Welcome back" (login) and "Create a password". */
@@ -33,15 +32,19 @@ export function login(email: string, password: string): Promise<AccessTokenRespo
 
 /**
  * POST /auth/register. Figma has a single password field, so the same value goes into
- * `confirmPassword`. The device's time zone is sent too. 409 means the email is already
+ * `confirmPassword`. `timeZone` comes from `getDeviceTimeZone()`. 409 means the email is already
  * registered.
  */
-export function register(email: string, password: string): Promise<AccessTokenResponse> {
+export function register(
+  email: string,
+  password: string,
+  timeZone: string,
+): Promise<AccessTokenResponse> {
   const body: RegisterRequest = {
     email: normalizeEmail(email),
     password,
     confirmPassword: password,
-    timezone: getDeviceTimeZone().timeZone,
+    timezone: timeZone,
   };
   return apiRequest<AccessTokenResponse>("/auth/register", {
     method: "POST",
@@ -59,6 +62,15 @@ export function refreshAccessToken(): Promise<AccessTokenResponse> {
     method: "POST",
     authenticated: false,
   });
+}
+
+/**
+ * PUT /auth/timezone?timezone=…: changes the account's time zone. No body. Needs the access
+ * token, so the client refreshes it on a 401. Answers 200 with an empty body; 400 for a zone
+ * Java doesn't know.
+ */
+export function updateTimeZone(timeZone: string): Promise<void> {
+  return apiRequest<void>("/auth/timezone", { method: "PUT", query: { timezone: timeZone } });
 }
 
 /** POST /auth/logout. Revokes the refresh token and clears its cookie. */

@@ -1,18 +1,25 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { AppState } from "react-native";
 
 import { setSessionHandlers } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 
 import { logout, refreshAccessToken } from "../api/auth-api";
 import { sessionStore } from "./session-store";
+import { timeZoneSync } from "./time-zone-sync";
 
 export type AuthStatus = "loading" | "signedIn" | "signedOut";
+
+export interface SignInOptions {
+  /** A time zone the backend already stored, e.g. sent at registration. It isn't sent again. */
+  acceptedTimeZone?: string;
+}
 
 export interface AuthContextValue {
   status: AuthStatus;
   /** Stores the access token from login or registration and opens the app. */
-  signIn: (accessToken: string) => Promise<void>;
+  signIn: (accessToken: string, options?: SignInOptions) => Promise<void>;
   /** Revokes the refresh token on the backend (best effort) and ends the local session. */
   signOut: () => Promise<void>;
 }
@@ -30,14 +37,16 @@ function isSessionOver(error: unknown): boolean {
 
 /**
  * Owns the session: restores it at startup, registers the token and refresh handlers with
- * the API client, and ends it on logout or when the backend rejects a refresh. Render it
- * inside the QueryClientProvider.
+ * the API client, and ends it on logout or when the backend rejects a refresh. While signed in,
+ * it keeps the account's time zone in sync (see `time-zone-sync.ts`). Render it inside the
+ * QueryClientProvider.
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<AuthStatus>("loading");
 
   const endSession = useCallback(async () => {
+    timeZoneSync.stop();
     await sessionStore.clear();
     // Server data belongs to the signed-out user; drop it all.
     queryClient.clear();
@@ -67,6 +76,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     void sessionStore.load().then((token) => {
       if (active) {
+        if (token) {
+          timeZoneSync.start();
+        }
         setStatus(token ? "signedIn" : "signedOut");
       }
     });
@@ -74,11 +86,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
       setSessionHandlers(null);
+      timeZoneSync.stop();
     };
   }, [endSession]);
 
-  const signIn = useCallback(async (accessToken: string) => {
+  useTimeZoneSyncWhileSignedIn(status === "signedIn");
+
+  const signIn = useCallback(async (accessToken: string, options?: SignInOptions) => {
     await sessionStore.save(accessToken);
+    // A new session: nothing from the previous account counts.
+    timeZoneSync.start(options?.acceptedTimeZone);
     setStatus("signedIn");
   }, []);
 
@@ -95,4 +112,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo(() => ({ status, signIn, signOut }), [status, signIn, signOut]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+/**
+ * Syncs the time zone when the session opens (login, registration, restored session) and when
+ * the app returns to the foreground, where a changed device zone or an earlier failure shows up.
+ */
+function useTimeZoneSyncWhileSignedIn(signedIn: boolean) {
+  useEffect(() => {
+    if (!signedIn) {
+      return;
+    }
+    void timeZoneSync.sync();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        void timeZoneSync.sync();
+      }
+    });
+    return () => subscription.remove();
+  }, [signedIn]);
 }

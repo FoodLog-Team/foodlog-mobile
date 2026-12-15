@@ -183,7 +183,10 @@ describe("CreatePasswordScreen", () => {
     await waitFor(() => expect(continueButton("Continue")).toBeEnabled());
     await fireEvent.press(continueButton("Continue"));
 
-    await waitFor(() => expect(auth.signIn).toHaveBeenCalledWith("jwt"));
+    // The registered zone counts as synced, so the session doesn't send it again.
+    await waitFor(() =>
+      expect(auth.signIn).toHaveBeenCalledWith("jwt", { acceptedTimeZone: "Europe/Kyiv" }),
+    );
     const body = JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body));
     expect(body).toEqual({
       email: "new@example.com",
@@ -191,6 +194,26 @@ describe("CreatePasswordScreen", () => {
       confirmPassword: "Secret#123",
       timezone: "Europe/Kyiv",
     });
+  });
+
+  it("does not mark a UTC fallback as synced", async () => {
+    jest
+      .spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+      .mockReturnValue({ timeZone: undefined } as unknown as Intl.ResolvedDateTimeFormatOptions);
+    jest.spyOn(Date.prototype, "getTimezoneOffset").mockReturnValue(-330);
+    mockParams = { email: "new@example.com" };
+    fetchMock.mockResolvedValue(json({ accessToken: "jwt" }, 201));
+    await renderScreen(<CreatePasswordScreen />);
+
+    await fireEvent.changeText(screen.getByLabelText("Enter your password"), "Secret#123");
+    await waitFor(() => expect(continueButton("Continue")).toBeEnabled());
+    await fireEvent.press(continueButton("Continue"));
+
+    await waitFor(() =>
+      expect(auth.signIn).toHaveBeenCalledWith("jwt", { acceptedTimeZone: undefined }),
+    );
+    const body = JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body));
+    expect(body.timezone).toBe("UTC");
   });
 
   it.each([

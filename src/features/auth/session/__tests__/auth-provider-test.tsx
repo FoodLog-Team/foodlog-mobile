@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor } from "@testing-library/react-native";
 import { useEffect } from "react";
-import { Text } from "react-native";
+import { AppState, Text, type AppStateStatus } from "react-native";
 
 import { apiRequest } from "@/shared/api/client";
 
@@ -25,6 +25,8 @@ const BASE_URL = "http://test.local/api";
 
 let fetchMock: jest.Mock;
 let auth: AuthContextValue;
+let appStateListeners: Set<(state: AppStateStatus) => void>;
+let deviceTimeZone: string;
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -57,12 +59,43 @@ async function renderProvider() {
   return queryClient;
 }
 
+/** The time zone sync's requests. */
+function timeZoneCalls() {
+  return (fetchMock.mock.calls as [string, { headers: Record<string, string> }][]).filter(([url]) =>
+    url.includes("/auth/timezone"),
+  );
+}
+
+/** Runs pending promises, e.g. a sync that should not have sent anything. */
+async function flush() {
+  await act(async () => {});
+}
+
+async function setAppState(state: AppStateStatus) {
+  await act(async () => {
+    appStateListeners.forEach((listener) => listener(state));
+  });
+}
+
 beforeEach(() => {
   mockSecureStore.clear();
   process.env.EXPO_PUBLIC_API_URL = BASE_URL;
-  fetchMock = jest.fn();
+  // Default answer for requests a test doesn't care about, such as the time zone sync.
+  fetchMock = jest.fn(async () => new Response(null, { status: 200 }));
   globalThis.fetch = fetchMock;
+  deviceTimeZone = "Europe/Amsterdam";
+  jest
+    .spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+    .mockImplementation(() => ({ timeZone: deviceTimeZone }) as Intl.ResolvedDateTimeFormatOptions);
+  appStateListeners = new Set();
+  jest.spyOn(AppState, "addEventListener").mockImplementation((_type, listener) => {
+    appStateListeners.add(listener);
+    return { remove: () => appStateListeners.delete(listener) };
+  });
+  jest.spyOn(console, "warn").mockImplementation(() => {});
 });
+
+afterEach(() => jest.restoreAllMocks());
 
 describe("AuthProvider", () => {
   it("starts signed out without a stored token", async () => {
@@ -149,9 +182,126 @@ describe("AuthProvider", () => {
 
     await act(() => auth.signOut());
 
-    expect(fetchMock.mock.calls[0][0]).toBe(`${BASE_URL}/auth/logout`);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toContain(`${BASE_URL}/auth/logout`);
     expect(screen.getByText("status:signedOut")).toBeOnTheScreen();
     expect(mockSecureStore.has(TOKEN_KEY)).toBe(false);
     expect(queryClient.getQueryData(["profile"])).toBeUndefined();
+  });
+});
+
+describe("AuthProvider time zone sync", () => {
+  it("does not sync while signed out", async () => {
+    await renderProvider();
+    await waitFor(() => expect(screen.getByText("status:signedOut")).toBeOnTheScreen());
+    await setAppState("active");
+
+    expect(timeZoneCalls()).toHaveLength(0);
+  });
+
+  it("syncs once a stored session is restored, with the access token", async () => {
+    mockSecureStore.set(TOKEN_KEY, "stored-token");
+    await renderProvider();
+
+    await waitFor(() => expect(timeZoneCalls()).toHaveLength(1));
+    const [url, init] = timeZoneCalls()[0]!;
+    expect(url).toBe(`${BASE_URL}/auth/timezone?timezone=Europe%2FAmsterdam`);
+    expect(init.headers.Authorization).toBe("Bearer stored-token");
+  });
+
+  it("syncs on return to the foreground only when the zone changed", async () => {
+    mockSecureStore.set(TOKEN_KEY, "token");
+    await renderProvider();
+    await waitFor(() => expect(timeZoneCalls()).toHaveLength(1));
+
+    await setAppState("background");
+    await setAppState("active");
+    expect(timeZoneCalls()).toHaveLength(1);
+
+    deviceTimeZone = "Australia/Perth";
+    await setAppState("background");
+    expect(timeZoneCalls()).toHaveLength(1);
+    await setAppState("active");
+
+    await waitFor(() => expect(timeZoneCalls()).toHaveLength(2));
+    expect(timeZoneCalls()[1]![0]).toBe(`${BASE_URL}/auth/timezone?timezone=Australia%2FPerth`);
+  });
+
+  it("keeps the user signed in when the sync fails and retries on the next foreground", async () => {
+    mockSecureStore.set(TOKEN_KEY, "token");
+    fetchMock.mockRejectedValueOnce(new TypeError("Network request failed"));
+    await renderProvider();
+    await waitFor(() => expect(timeZoneCalls()).toHaveLength(1));
+    await flush();
+    expect(screen.getByText("status:signedIn")).toBeOnTheScreen();
+
+    await setAppState("active");
+
+    await waitFor(() => expect(timeZoneCalls()).toHaveLength(2));
+    await setAppState("active");
+    expect(timeZoneCalls()).toHaveLength(2);
+  });
+
+  it("uses the client's token refresh when the access token has expired", async () => {
+    mockSecureStore.set(TOKEN_KEY, "expired");
+    fetchMock.mockImplementation(async (url: string, init: { headers: Record<string, string> }) => {
+      if (url.endsWith("/auth/refresh")) return json({ accessToken: "fresh" });
+      return init.headers.Authorization === "Bearer fresh"
+        ? new Response(null, { status: 200 })
+        : new Response(null, { status: 401 });
+    });
+    await renderProvider();
+
+    await waitFor(() => expect(timeZoneCalls()).toHaveLength(2));
+    expect(timeZoneCalls()[1]![1].headers.Authorization).toBe("Bearer fresh");
+    expect(mockSecureStore.get(TOKEN_KEY)).toBe("fresh");
+    expect(screen.getByText("status:signedIn")).toBeOnTheScreen();
+  });
+
+  it("does not resend a zone that registration already stored", async () => {
+    await renderProvider();
+    await waitFor(() => expect(screen.getByText("status:signedOut")).toBeOnTheScreen());
+
+    await act(() => auth.signIn("new-token", { acceptedTimeZone: "Europe/Amsterdam" }));
+    await setAppState("active");
+
+    expect(screen.getByText("status:signedIn")).toBeOnTheScreen();
+    expect(timeZoneCalls()).toHaveLength(0);
+  });
+
+  it("sends the zone again after logout and a new login", async () => {
+    mockSecureStore.set(TOKEN_KEY, "token");
+    await renderProvider();
+    await waitFor(() => expect(timeZoneCalls()).toHaveLength(1));
+
+    await act(() => auth.signOut());
+    await act(() => auth.signIn("second-account"));
+
+    await waitFor(() => expect(timeZoneCalls()).toHaveLength(2));
+    expect(timeZoneCalls()[1]![1].headers.Authorization).toBe("Bearer second-account");
+  });
+
+  it("does not let a late answer from the previous session count for the next one", async () => {
+    mockSecureStore.set(TOKEN_KEY, "token");
+    let answerOldRequest: (response: Response) => void = () => {};
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          answerOldRequest = resolve;
+        }),
+    );
+    await renderProvider();
+    await waitFor(() => expect(timeZoneCalls()).toHaveLength(1));
+
+    await act(() => auth.signOut());
+    // The new session's own request fails, then the old one succeeds late.
+    fetchMock.mockRejectedValueOnce(new TypeError("Network request failed"));
+    await act(() => auth.signIn("second-account"));
+    await waitFor(() => expect(timeZoneCalls()).toHaveLength(2));
+    await act(async () => answerOldRequest(new Response(null, { status: 200 })));
+
+    // The old success didn't mark the new session as synced: it sends the zone again.
+    await setAppState("active");
+    await waitFor(() => expect(timeZoneCalls()).toHaveLength(3));
+    expect(timeZoneCalls()[2]![1].headers.Authorization).toBe("Bearer second-account");
   });
 });
