@@ -18,7 +18,7 @@ src/
     app-shell/             Root navigator and route guards, drawer menu, placeholder screens
     auth/                  Login, registration, session, token refresh, logout
     dev/                   UI kit gallery (development only)
-    profile/               Planned: user nutrition profile (age, sex, weight, activity…)
+    profile/               User nutrition profile (age, sex, weight, activity…): data layer only so far
     nutrition-goals/       Planned: daily calorie and macro targets
     dashboard/             Planned: today's totals compared to targets
     meal-analysis/         Planned: photo selection, upload, AI recognition, reviewing detected items
@@ -33,7 +33,7 @@ src/
     ui/                    Reusable presentational components
 ```
 
-Feature folders are created when the feature is implemented, not in advance. Only `app-shell`, `auth` and `dev` exist so far.
+Feature folders are created when the feature is implemented, not in advance. Only `app-shell`, `auth`, `dev` and `profile` exist so far.
 
 ### Feature module responsibilities
 
@@ -59,7 +59,7 @@ features/meals/
   screens/      Screen components that routes render
 ```
 
-A feature adds other folders when it needs them. `auth` also has `session/` (provider, store and time zone sync), `lib/` (validation, email normalization, device time zone) and `dev/` (debug tools).
+A feature adds other folders when it needs them. `auth` also has `session/` (provider, store and time zone sync), `lib/` (validation, email normalization, device time zone) and `dev/` (debug tools). `profile` has `api/`, `hooks/` and `lib/validation.ts` (M-05): form rules for the birth date, height, weight and options. They are early validation only; the backend validates again and stays the source of truth. The 18+ check uses the device's local date while the backend uses its own, so on the day a user turns 18, or around midnight, the backend can still reject a date the app accepted.
 
 ### Dependency rules
 
