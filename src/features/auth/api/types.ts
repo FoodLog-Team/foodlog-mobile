@@ -22,6 +22,8 @@ export interface RegisterRequest {
   password: string;
   /** Required by the backend and must equal `password`. */
   confirmPassword: string;
+  /** Required by the backend: `UTC` or a `Region/City` name. See `lib/time-zone.ts`. */
+  timezone: string;
 }
 
 export interface EmailAvailabilityResponse {
