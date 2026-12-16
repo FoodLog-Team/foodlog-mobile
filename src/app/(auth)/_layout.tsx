@@ -5,9 +5,10 @@ import { useThemeColors } from "@/shared/theme/theme";
 /**
  * Signed-out area: Welcome (`index`), email, login and registration.
  *
- * Welcome must stay the group's `index`: when the session ends on a signed-in screen (or a
- * signed-out app opens at "/"), the root guard falls back to "/", and only an `index` here
- * resolves it. An `initialRouteName` or a top-level `welcome` route ends on "Unmatched route"
+ * Welcome must stay the group's `index`: when the session ends on a signed-in or onboarding
+ * screen, the root guards redirect explicitly to `/(auth)` (`redirectTo` in RootNavigator), and
+ * a signed-out app opening at "/" lands here too; both resolve to this group's `index`. An
+ * `initialRouteName` or a top-level `welcome` route ends on "Unmatched route"
  * (see features/app-shell/__tests__/root-navigator-test.tsx).
  */
 export default function AuthLayout() {
