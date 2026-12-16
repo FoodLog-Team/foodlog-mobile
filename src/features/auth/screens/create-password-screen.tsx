@@ -6,7 +6,7 @@ import { ApiError, getErrorMessage } from "@/shared/api/errors";
 import { Button } from "@/shared/ui/button";
 import { TextField } from "@/shared/ui/text-field";
 
-import { AuthScreenLayout } from "../components/auth-screen-layout";
+import { FormScreenLayout } from "@/shared/ui/form-screen-layout";
 import { useRegisterMutation } from "../hooks/use-auth-mutations";
 import {
   createPasswordFormSchema,
@@ -54,7 +54,7 @@ export function CreatePasswordScreen() {
   const onSubmit = () => void submitForm();
 
   return (
-    <AuthScreenLayout title="Create a password" onBackPress={() => router.back()}>
+    <FormScreenLayout title="Create a password" onBackPress={() => router.back()}>
       <Controller
         control={control}
         name="password"
@@ -83,7 +83,7 @@ export function CreatePasswordScreen() {
         disabled={!formState.isValid}
         loading={registerMutation.isPending}
       />
-    </AuthScreenLayout>
+    </FormScreenLayout>
   );
 }
 

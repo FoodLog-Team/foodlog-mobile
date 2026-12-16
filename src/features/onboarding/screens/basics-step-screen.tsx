@@ -1,0 +1,41 @@
+import { useRouter } from "expo-router";
+import { useState } from "react";
+import { useWatch } from "react-hook-form";
+
+import { Button } from "@/shared/ui/button";
+import { FormScreenLayout } from "@/shared/ui/form-screen-layout";
+
+import { BirthDateInput } from "../components/birth-date-input";
+import { useOnboardingForm } from "../components/onboarding-form-provider";
+import { SexOptions } from "../components/sex-options";
+import { useOnboardingStep } from "../hooks/use-onboarding-step";
+import { ONBOARDING_STEP_COUNT, stepIndex } from "../lib/steps";
+
+/**
+ * Onboarding step 1, Figma `551:1608` ("Enter Date of Birth and Sex"), built from its layer
+ * structure: title, date of birth, sex, Continue. Title text isn't confirmed in Figma [U].
+ */
+export function BasicsStepScreen() {
+  const router = useRouter();
+  const { control } = useOnboardingForm();
+  const { valid, errors } = useOnboardingStep("basics");
+  const date = useWatch({ control, name: "dateOfBirth" });
+  const [leftDate, setLeftDate] = useState(false);
+
+  // Show the date's message once all three parts are typed or the user left the year, so a
+  // disabled Continue always comes with a reason (e.g. under 18), but not while typing.
+  const dateTyped = Boolean(date?.month && date?.day && date?.year?.length === 4);
+  const dateError = dateTyped || leftDate ? errors.dateOfBirth : undefined;
+
+  return (
+    <FormScreenLayout
+      title="Your date of birth and sex"
+      progress={{ index: stepIndex("basics"), count: ONBOARDING_STEP_COUNT }}
+      onBackPress={() => router.back()}
+    >
+      <BirthDateInput error={dateError} onComplete={() => setLeftDate(true)} />
+      <SexOptions />
+      <Button label="Continue" disabled={!valid} onPress={() => router.push("/measurements")} />
+    </FormScreenLayout>
+  );
+}
