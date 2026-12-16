@@ -8,18 +8,19 @@ The backend contract below is read from the source of `foodlog-backend` `origin/
 
 ## Status
 
-| Area                                               | Status                                                                                                |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Auth: login, registration, session                 | Done (PR #4)                                                                                          |
-| Design system and app shell                        | Done (PR #3); iOS input clipping fix (PR #5)                                                          |
-| CI                                                 | Done (PR #8)                                                                                          |
-| M-01 Time zone at registration                     | Done (PR #9). Android verified on a device; iOS pending QA                                            |
-| M-02 Time zone sync                                | Done (PR #10). Android checked on a device; iOS pending QA                                            |
-| M-03 Docs synced with the backend                  | Done (PR #11)                                                                                         |
-| M-14 Photo upload spike                            | Done for Android (see ARCHITECTURE.md, "Photo upload"); iOS pending QA. The spike code isn't merged   |
-| M-05 Nutrition profile data layer                  | Done: API functions, query hooks and form validation in `features/profile`; no UI yet, used from M-07 |
-| Everything else (M-04, M-06 to M-13, M-15 to M-26) | Not started                                                                                           |
-| Device QA (see "Pending device checks")            | Pending; doesn't block other tasks                                                                    |
+| Area                                               | Status                                                                                                                                                    |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Auth: login, registration, session                 | Done (PR #4)                                                                                                                                              |
+| Design system and app shell                        | Done (PR #3); iOS input clipping fix (PR #5)                                                                                                              |
+| CI                                                 | Done (PR #8)                                                                                                                                              |
+| M-01 Time zone at registration                     | Done (PR #9). Android verified on a device; iOS pending QA                                                                                                |
+| M-02 Time zone sync                                | Done (PR #10). Android checked on a device; iOS pending QA                                                                                                |
+| M-03 Docs synced with the backend                  | Done (PR #11)                                                                                                                                             |
+| M-14 Photo upload spike                            | Done for Android (see ARCHITECTURE.md, "Photo upload"); iOS pending QA. The spike code isn't merged                                                       |
+| M-05 Nutrition profile data layer                  | Done: API functions, query hooks and form validation in `features/profile`; no UI yet, used from M-07                                                     |
+| M-06 Onboarding state and route guards             | Done: onboarding flag in the session, `(onboarding)` group with a temporary entry screen (M-10 replaces it). Android verified on a device; iOS pending QA |
+| Everything else (M-04, M-07 to M-13, M-15 to M-26) | Not started                                                                                                                                               |
+| Device QA (see "Pending device checks")            | Pending; doesn't block other tasks                                                                                                                        |
 
 ## Phases
 
@@ -45,7 +46,7 @@ If phase 5 waits for answers, M-24, M-25, M-22 (a) and M-23 can come first: thei
 | M-03 | Sync the docs with the backend contract ✅         | —                                                             |
 | M-04 | Welcome screen with the new illustration           | DS-01                                                         |
 | M-05 | Nutrition profile data layer ✅                    | —                                                             |
-| M-06 | Onboarding state and route guards                  | Refresh cookie device checks (a failure changes session code) |
+| M-06 | Onboarding state and route guards ✅               | Refresh cookie device checks (a failure changes session code) |
 | M-07 | Birth date, sex and measurements steps             | M-05, M-06                                                    |
 | M-08 | Activity level and weight goal steps               | M-06, DS-01                                                   |
 | M-09 | Save the answers with one `PATCH`                  | M-07, M-08; BE-03 for extreme profiles (not blocking)         |
@@ -156,12 +157,13 @@ Meal name or type (Breakfast, Lunch…) and meal photo URLs (BE-07); changing pl
 
 None of these blocks other tasks.
 
-- **Refresh cookie** on Android (survives an app restart) and iOS (`SameSite=Strict` cookie sent). See ARCHITECTURE.md, "Cookies in React Native". Run before M-06, because a failure changes the session code (BE-11).
+- **Refresh cookie on iOS** (`SameSite=Strict` cookie sent with native requests). See ARCHITECTURE.md, "Cookies in React Native". Android passed on 2026-12-16 (cookie survives a restart, also right after a refresh).
+- **iOS onboarding (M-06):** registration opens onboarding, a restart keeps it, and a token refresh during onboarding keeps it.
 - **iOS time zone:** registration saves the iPhone's zone (M-01), and the sync picks up a zone change while the app is in the background (M-02).
 - **iOS input clipping:** letters such as g, y and p aren't cut off in the Email and Password fields (PR #5).
 - **iOS photo upload (M-14):** no iOS device or tester is available now, so M-14 is verified on Android only.
 
 ## Next tasks
 
-1. **M-06 to M-10: onboarding**, as described in "Onboarding approach". Before M-06, run the Android refresh cookie check (see "Pending device checks").
+1. **M-07 to M-10: onboarding steps and the offer**, as described in "Onboarding approach". M-08 and M-10 need the DS-01 illustrations; M-10 also needs the confirmed texts and replaces the temporary onboarding entry.
 2. **M-04: Welcome screen**, when the illustrations (DS-01) arrive.

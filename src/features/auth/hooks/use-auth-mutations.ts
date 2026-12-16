@@ -34,7 +34,9 @@ export function useRegisterMutation() {
       // fallback doesn't count: the sync replaces it once the device gives a real zone.
       return { accessToken, acceptedTimeZone: timeZone.isFallback ? undefined : timeZone.timeZone };
     },
-    onSuccess: ({ accessToken, acceptedTimeZone }) => signIn(accessToken, { acceptedTimeZone }),
+    // A new account: the "set up or skip" offer opens instead of the app (onboarding).
+    onSuccess: ({ accessToken, acceptedTimeZone }) =>
+      signIn(accessToken, { acceptedTimeZone, needsOnboarding: true }),
   });
 }
 

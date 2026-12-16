@@ -14,15 +14,35 @@ export type AuthStatus = "loading" | "signedIn" | "signedOut";
 export interface SignInOptions {
   /** A time zone the backend already stored, e.g. sent at registration. It isn't sent again. */
   acceptedTimeZone?: string;
+  /**
+   * `true` right after registration: the set-up offer opens instead of the app. Login leaves it
+   * out (`false`), so onboarding never opens after a login.
+   */
+  needsOnboarding?: boolean;
 }
 
 export interface AuthContextValue {
   status: AuthStatus;
-  /** Stores the access token from login or registration and opens the app. */
+  /**
+   * Signed in, and the set-up offer after registration is still open. Only meaningful while
+   * `status` is `signedIn`; always `false` otherwise.
+   */
+  needsOnboarding: boolean;
+  /** Stores the access token from login or registration and opens the app or onboarding. */
   signIn: (accessToken: string, options?: SignInOptions) => Promise<void>;
+  /** The user finished or skipped onboarding: opens the app and doesn't offer it again. */
+  finishOnboarding: () => Promise<void>;
   /** Revokes the refresh token on the backend (best effort) and ends the local session. */
   signOut: () => Promise<void>;
 }
+
+/** One state value, so the route guards see the status and the onboarding flag change together. */
+interface SessionState {
+  status: AuthStatus;
+  needsOnboarding: boolean;
+}
+
+const SIGNED_OUT: SessionState = { status: "signedOut", needsOnboarding: false };
 
 export const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -38,19 +58,24 @@ function isSessionOver(error: unknown): boolean {
 /**
  * Owns the session: restores it at startup, registers the token and refresh handlers with
  * the API client, and ends it on logout or when the backend rejects a refresh. While signed in,
- * it keeps the account's time zone in sync (see `time-zone-sync.ts`). Render it inside the
- * QueryClientProvider.
+ * also during onboarding, it keeps the account's time zone in sync (see `time-zone-sync.ts`).
+ * It also owns the "onboarding offer is still open" flag (see `session-store.ts`). Render it
+ * inside the QueryClientProvider.
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
-  const [status, setStatus] = useState<AuthStatus>("loading");
+  const [session, setSession] = useState<SessionState>({
+    status: "loading",
+    needsOnboarding: false,
+  });
 
   const endSession = useCallback(async () => {
     timeZoneSync.stop();
+    // Removes the token and the onboarding flag.
     await sessionStore.clear();
     // Server data belongs to the signed-out user; drop it all.
     queryClient.clear();
-    setStatus("signedOut");
+    setSession(SIGNED_OUT);
   }, [queryClient]);
 
   useEffect(() => {
@@ -74,12 +99,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
     });
 
-    void sessionStore.load().then((token) => {
+    void sessionStore.load().then(({ accessToken, needsOnboarding }) => {
       if (active) {
-        if (token) {
+        if (accessToken) {
           timeZoneSync.start();
         }
-        setStatus(token ? "signedIn" : "signedOut");
+        // A restored session with the flag reopens the offer, e.g. after the app was killed
+        // during onboarding.
+        setSession(accessToken ? { status: "signedIn", needsOnboarding } : SIGNED_OUT);
       }
     });
 
@@ -90,13 +117,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [endSession]);
 
+  const { status, needsOnboarding } = session;
+
   useTimeZoneSyncWhileSignedIn(status === "signedIn");
 
   const signIn = useCallback(async (accessToken: string, options?: SignInOptions) => {
-    await sessionStore.save(accessToken);
+    const onboarding = options?.needsOnboarding ?? false;
+    // Writes the onboarding flag before the token: login always writes "no".
+    await sessionStore.start(accessToken, onboarding);
     // A new session: nothing from the previous account counts.
     timeZoneSync.start(options?.acceptedTimeZone);
-    setStatus("signedIn");
+    setSession({ status: "signedIn", needsOnboarding: onboarding });
+  }, []);
+
+  const finishOnboarding = useCallback(async () => {
+    await sessionStore.finishOnboarding();
+    setSession((current) =>
+      current.status === "signedIn" ? { ...current, needsOnboarding: false } : current,
+    );
   }, []);
 
   const signOut = useCallback(async () => {
@@ -109,7 +147,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await endSession();
   }, [endSession]);
 
-  const value = useMemo(() => ({ status, signIn, signOut }), [status, signIn, signOut]);
+  const value = useMemo(
+    () => ({ status, needsOnboarding, signIn, finishOnboarding, signOut }),
+    [status, needsOnboarding, signIn, finishOnboarding, signOut],
+  );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

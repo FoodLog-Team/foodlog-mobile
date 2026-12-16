@@ -38,7 +38,13 @@ function json(body: unknown, status = 200) {
 }
 
 async function renderScreen(ui: ReactElement) {
-  auth = { status: "signedOut", signIn: jest.fn(async () => {}), signOut: jest.fn() };
+  auth = {
+    status: "signedOut",
+    needsOnboarding: false,
+    signIn: jest.fn(async () => {}),
+    finishOnboarding: jest.fn(async () => {}),
+    signOut: jest.fn(),
+  };
   const queryClient = new QueryClient({
     // No garbage-collection timers, so Jest can exit cleanly.
     defaultOptions: {
@@ -185,7 +191,10 @@ describe("CreatePasswordScreen", () => {
 
     // The registered zone counts as synced, so the session doesn't send it again.
     await waitFor(() =>
-      expect(auth.signIn).toHaveBeenCalledWith("jwt", { acceptedTimeZone: "Europe/Kyiv" }),
+      expect(auth.signIn).toHaveBeenCalledWith("jwt", {
+        acceptedTimeZone: "Europe/Kyiv",
+        needsOnboarding: true,
+      }),
     );
     const body = JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body));
     expect(body).toEqual({
@@ -210,7 +219,10 @@ describe("CreatePasswordScreen", () => {
     await fireEvent.press(continueButton("Continue"));
 
     await waitFor(() =>
-      expect(auth.signIn).toHaveBeenCalledWith("jwt", { acceptedTimeZone: undefined }),
+      expect(auth.signIn).toHaveBeenCalledWith("jwt", {
+        acceptedTimeZone: undefined,
+        needsOnboarding: true,
+      }),
     );
     const body = JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body));
     expect(body.timezone).toBe("UTC");

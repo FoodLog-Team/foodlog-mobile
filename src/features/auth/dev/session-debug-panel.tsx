@@ -7,6 +7,7 @@ import { AppText } from "@/shared/ui/app-text";
 import { Button } from "@/shared/ui/button";
 
 import { useAuth } from "../hooks/use-auth";
+import { sessionStore } from "../session/session-store";
 
 /** Replaces the stored access token, so the next request gets a 401 and must refresh. */
 const INVALID_ACCESS_TOKEN = "dev-invalid-access-token";
@@ -17,12 +18,14 @@ const INVALID_ACCESS_TOKEN = "dev-invalid-access-token";
  * `require` inside `if (__DEV__)`, which Metro removes from production bundles.
  */
 export function SessionDebugPanel() {
-  const { status, signIn } = useAuth();
+  const { status } = useAuth();
   const [result, setResult] = useState("No request yet.");
   const [busy, setBusy] = useState(false);
 
   const expireAccessToken = async () => {
-    await signIn(INVALID_ACCESS_TOKEN);
+    // Only the token changes, as in a real expiry: not `signIn`, which would start a new
+    // session (resetting the onboarding flag and the time zone sync).
+    await sessionStore.save(INVALID_ACCESS_TOKEN);
     setResult("Access token replaced with an invalid one.");
   };
 

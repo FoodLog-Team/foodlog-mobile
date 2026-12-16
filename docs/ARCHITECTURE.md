@@ -33,7 +33,7 @@ src/
     ui/                    Reusable presentational components
 ```
 
-Feature folders are created when the feature is implemented, not in advance. Only `app-shell`, `auth`, `dev` and `profile` exist so far.
+Feature folders are created when the feature is implemented, not in advance. Only `app-shell`, `auth`, `dev`, `onboarding` and `profile` exist so far.
 
 ### Feature module responsibilities
 
@@ -98,11 +98,13 @@ src/app/
     log-out.tsx             "Log out?" confirmation, opened from Profile
     scan/…                  Planned: photo → plate size → result → edit (modal stack, back + close)
     meals/[id]…             Planned: meal details and editing
-  (onboarding)/             Planned: "set up or skip" offer and profile steps after registration
+  (onboarding)/             Right after registration only (M-06)
+    _layout.tsx             Stack
+    index.tsx               Temporary entry with "Continue to the app"; M-10 replaces it with the offer
   (dev)/ui-kit.tsx          Design-system gallery, reachable only in development (__DEV__)
 ```
 
-The planned `(onboarding)` group gets its own guard: it opens only right after registration, never after login (see IMPLEMENTATION-PLAN.md, "Onboarding approach").
+The `(onboarding)` group has its own guard: it opens only right after registration, never after login (see "Onboarding state" below and IMPLEMENTATION-PLAN.md, "Onboarding approach"). Its screens live in `features/onboarding`; the steps (M-07, M-08) join the group later.
 
 The drawer uses Expo Router's `Drawer` (`expo-router/drawer`). Expo Router 58 bundles its own copy of the React Navigation drawer, so `@react-navigation/drawer` isn't installed. The drawer does need `react-native-gesture-handler` and `react-native-reanimated`, which are in `package.json`. It's configured with `drawerStyle.width: "100%"` and custom content built from `DrawerItem`. The shell lives in `src/features/app-shell`: `RootNavigator` (route guards, see "Authentication"), `AppDrawer` (navigator options and the connection to the menu), `DrawerMenu` (presentational, tested) and placeholder screens for destinations not built yet. The root layout wraps the app in `GestureHandlerRootView` for the drawer's gestures. Screens draw their own `AppHeader` (from `src/shared/ui`), so navigator headers are off. Out of MVP scope: Apple/Google sign-in and guest mode (both gone from the current Figma), and the Language (EN/UA) switch (still in Figma).
 
@@ -178,7 +180,16 @@ The forms use React Hook Form with the Zod schemas in `lib/validation.ts`. The p
 - `sessionStore` keeps the access token in memory and in SecureStore (`tokenStorage`). The app never reads or stores the refresh token itself; it relies on the native cookie store.
 - `AuthProvider` (mounted in the root layout under the QueryClientProvider) restores the session at startup while the splash screen stays up. A stored access token means signed in. It isn't checked with the backend at startup, so an expired one is refreshed on the first 401. A SecureStore read error counts as signed out.
 - `AuthProvider` also exposes `{ status, signIn, signOut }` through `useAuth()`, and registers the session handlers with the API client. `signIn(accessToken, { acceptedTimeZone })` takes an optional zone the backend already stored (see "Time zone").
-- The root `RootNavigator` (`features/app-shell`) guards `(app)` and `(auth)` with `Stack.Protected`, and `(dev)/ui-kit` with `__DEV__`. It renders nothing until the session is restored. Welcome must stay `(auth)/index`: when the session ends on a signed-in screen, the guard falls back to "/", and only an `index` in the group resolves it (an `initialRouteName` or a top-level route ends on "Unmatched route"; `root-navigator-test.tsx` covers this).
+- The root `RootNavigator` (`features/app-shell`) guards three groups with `Stack.Protected`: `(auth)` when signed out, `(onboarding)` when signed in with the onboarding flag, `(app)` when signed in without it; `(dev)/ui-kit` only with `__DEV__`. It renders nothing until the session is restored. Each guard has an explicit `redirectTo` with the entry for the current session: `/(auth)` when signed out, `/(onboarding)` with the onboarding flag, `/(app)/(drawer)` otherwise. So when the guards switch while a now-guarded screen is shown (registration, onboarding finished, logout, a lost session), the stack goes to that entry instead of Expo Router's implicit fallback, which picks the first unguarded route in its own sort order: in development `(dev)/ui-kit` tied with `(onboarding)` there and opened after registration. Each entry must stay its group's `index`, because the redirect resolves to the group's `index` (an `initialRouteName` or a top-level route ends on "Unmatched route"). `root-navigator-test.tsx` covers this, including the routes in Metro's alphabetical order.
+
+### Onboarding state (M-06)
+
+- `AuthProvider` also holds `needsOnboarding`, "the set-up offer after registration is still open", and `finishOnboarding()`. It keeps the flag in the same state value as `status`, so the guards switch in one render and Scan Food never flashes before the offer.
+- The flag is stored on the device next to the access token (SecureStore key `foodlog.onboardingPending`, see `session-store.ts`). Every sign-in writes it **before** the token: registration "yes", login "no", so a leftover flag never sends an existing user into onboarding. A token refresh doesn't touch it. `finishOnboarding()`, logout, a rejected refresh and (later) account deletion remove it.
+- At startup the flag is read only together with a token; a flag without a token is removed. A failure reading it counts as "no onboarding", so storage problems never lock the user out of the app.
+- Finishing or skipping sends no request. The backend has no onboarding state: registration creates a default profile and returns only tokens, and the "personalized profile" marker (BE-01) would only drive the later "Set your goal" reminder, never this guard.
+- Android device check (2026-12-16, Expo Go): registration opens the onboarding entry, killing and reopening the app keeps it, "Continue to the app" opens Home and doesn't come back after a restart, logout and login open Home, and two token refreshes during onboarding kept the user in onboarding. iOS is pending QA.
+- Known limits: after an Android reinstall, on another phone, or when the registration response is lost, the offer doesn't come back. On iOS a reinstall may keep the SecureStore session and flag. The goal can still be edited in Profile.
 
 ### Refresh rules (`src/shared/api/client.ts`)
 
@@ -219,10 +230,10 @@ From the Expo 58 and React Native 0.88 sources, not from device tests:
 - iOS: the store is the shared `HTTPCookieStorage`.
 - Android: OkHttp forwards cookies to the WebView `CookieManager` through React Native's `ForwardingCookieHandler`. Its source warns that cookies "may be lost if the application is terminated before it syncs". With rotation, losing the new cookie means the next refresh fails and the user signs in again.
 
-**Unresolved: pending QA on real devices.** Neither item has a recorded result. They don't block other tasks, but should run before the onboarding session work (M-06), because a failure would change the session code (BE-11):
+Device checks (a failure would change the session code, BE-11):
 
-1. **Android:** does the refresh cookie survive killing and restarting the app, especially right after login or a refresh?
-2. **iOS:** is the `SameSite=Strict` refresh cookie sent with the app's native requests?
+1. **Android: passed** (2026-12-16, real phone, Expo Go, backend `a8f75c5`). The refresh cookie survived killing and restarting the app right after registration, and the rotated cookie survived a second kill right after a refresh. Both refreshes returned 200 and the session stayed open; the database showed each refresh token replaced by the next one, with no new login in between.
+2. **iOS: pending QA.** Is the `SameSite=Strict` refresh cookie sent with the app's native requests? No iOS device or tester is available; this doesn't block other tasks.
 
 To test either one, sign in (on Android, then kill and restart the app) and use the session debug panel below: "Expire access token", then "Call protected endpoint". If the refresh works, the request gets a 200 or a 404 and the status stays `signedIn`. If the cookie is missing, the panel shows a 401 and the status changes to `signedOut`.
 
