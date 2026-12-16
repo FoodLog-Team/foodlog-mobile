@@ -101,6 +101,8 @@ src/app/
   (onboarding)/             Right after registration only (M-06)
     _layout.tsx             Stack
     index.tsx               Temporary entry with "Continue to the app"; M-10 replaces it with the offer
+    basics.tsx              Step 1: date of birth and sex (M-07; development builds only for now)
+    measurements.tsx        Step 2: weight and height (M-07; development builds only for now)
   (dev)/ui-kit.tsx          Design-system gallery, reachable only in development (__DEV__)
 ```
 
@@ -181,6 +183,16 @@ The forms use React Hook Form with the Zod schemas in `lib/validation.ts`. The p
 - `AuthProvider` (mounted in the root layout under the QueryClientProvider) restores the session at startup while the splash screen stays up. A stored access token means signed in. It isn't checked with the backend at startup, so an expired one is refreshed on the first 401. A SecureStore read error counts as signed out.
 - `AuthProvider` also exposes `{ status, signIn, signOut }` through `useAuth()`, and registers the session handlers with the API client. `signIn(accessToken, { acceptedTimeZone })` takes an optional zone the backend already stored (see "Time zone").
 - The root `RootNavigator` (`features/app-shell`) guards three groups with `Stack.Protected`: `(auth)` when signed out, `(onboarding)` when signed in with the onboarding flag, `(app)` when signed in without it; `(dev)/ui-kit` only with `__DEV__`. It renders nothing until the session is restored. Each guard has an explicit `redirectTo` with the entry for the current session: `/(auth)` when signed out, `/(onboarding)` with the onboarding flag, `/(app)/(drawer)` otherwise. So when the guards switch while a now-guarded screen is shown (registration, onboarding finished, logout, a lost session), the stack goes to that entry instead of Expo Router's implicit fallback, which picks the first unguarded route in its own sort order: in development `(dev)/ui-kit` tied with `(onboarding)` there and opened after registration. Each entry must stay its group's `index`, because the redirect resolves to the group's `index` (an `initialRouteName` or a top-level route ends on "Unmatched route"). `root-navigator-test.tsx` covers this, including the routes in Metro's alphabetical order.
+
+### Onboarding steps (M-07)
+
+- One React Hook Form draft for the whole wizard (`features/onboarding/components/onboarding-form-provider.tsx`), mounted by `(onboarding)/_layout.tsx` around its stack, so answers survive Back and Continue. It uses `nutritionProfileFormSchema` from `features/profile` (M-05); each step checks its own fields with that schema's field rules (`hooks/use-onboarding-step.ts`) and enables Continue only when they pass. Nothing is sent: M-09 saves all answers with one `PATCH`. Killing the app drops the draft on purpose.
+- The step order and the indicator's total (4) live in `features/onboarding/lib/steps.ts`; M-08 appends the last two steps.
+- Until the flow is complete (M-08, M-09, M-10), the steps are behind `Stack.Protected guard={__DEV__}` in the onboarding layout and start from a development-only "Start setup (dev)" button on the temporary entry. Release builds can't open them, not even by URL. After step 2, the development flow returns to the entry.
+- Screens use `FormScreenLayout` (`shared/ui`, moved from `auth` because two features need it) with its step indicator. The date has three number fields (MM, DD, YYYY as in Figma; the order is an open design question) that move the focus forward when a part is full; messages appear once the date is complete or after the user leaves a field, so a disabled Continue always comes with a reason.
+
+- Android device check (2026-12-16, Expo Go): both steps open from "Start setup (dev)"; date entry with the forward focus move, validation, sex selection, weight and height work; Back and Continue keep every answer, also after returning to the entry. iOS is pending QA.
+- Not yet compared with Figma: step 1 (`551:1608`, `561:1909`) and step 2's second state (`610:2486`) couldn't be opened (Figma call limit). Step 1 is built from its recorded layer structure; its title and field labels are marked `[U]` in the code and may change after the comparison. Step 2 matches `589:2203`, except the height placeholder ("170" instead of "60", which is below the backend minimum).
 
 ### Onboarding state (M-06)
 

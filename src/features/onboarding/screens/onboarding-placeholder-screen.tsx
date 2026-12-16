@@ -43,6 +43,16 @@ export function OnboardingPlaceholderScreen() {
         <View className="gap-3">
           <Button label="Continue to the app" onPress={continueToApp} loading={finishing} />
           {__DEV__ ? (
+            // The steps aren't a complete flow yet (M-07 to M-09), so only development builds
+            // can start them. M-10 replaces this screen with the designed offer.
+            <Button
+              label="Start setup (dev)"
+              variant="secondary"
+              onPress={() => router.push("/basics")}
+              disabled={finishing}
+            />
+          ) : null}
+          {__DEV__ ? (
             <Button
               label="Open UI kit (dev)"
               variant="ghost"

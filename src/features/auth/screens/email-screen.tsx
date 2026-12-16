@@ -6,7 +6,7 @@ import { ApiError, getErrorMessage } from "@/shared/api/errors";
 import { Button } from "@/shared/ui/button";
 import { TextField } from "@/shared/ui/text-field";
 
-import { AuthScreenLayout } from "../components/auth-screen-layout";
+import { FormScreenLayout } from "@/shared/ui/form-screen-layout";
 import { useEmailAvailabilityMutation } from "../hooks/use-auth-mutations";
 import { normalizeEmail } from "../lib/email";
 import { emailFormSchema, INVALID_EMAIL_MESSAGE, type EmailFormValues } from "../lib/validation";
@@ -45,7 +45,7 @@ export function EmailScreen() {
 
   return (
     // The Figma title reads "Sing in…"; the typo is fixed here [U].
-    <AuthScreenLayout title="Sign in or create an account" onBackPress={() => router.back()}>
+    <FormScreenLayout title="Sign in or create an account" onBackPress={() => router.back()}>
       <Controller
         control={control}
         name="email"
@@ -73,6 +73,6 @@ export function EmailScreen() {
         disabled={!formState.isValid}
         loading={availability.isPending}
       />
-    </AuthScreenLayout>
+    </FormScreenLayout>
   );
 }

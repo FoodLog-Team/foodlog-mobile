@@ -19,7 +19,8 @@ The backend contract below is read from the source of `foodlog-backend` `origin/
 | M-14 Photo upload spike                            | Done for Android (see ARCHITECTURE.md, "Photo upload"); iOS pending QA. The spike code isn't merged                                                       |
 | M-05 Nutrition profile data layer                  | Done: API functions, query hooks and form validation in `features/profile`; no UI yet, used from M-07                                                     |
 | M-06 Onboarding state and route guards             | Done: onboarding flag in the session, `(onboarding)` group with a temporary entry screen (M-10 replaces it). Android verified on a device; iOS pending QA |
-| Everything else (M-04, M-07 to M-13, M-15 to M-26) | Not started                                                                                                                                               |
+| M-07 Birth date, sex and measurements steps        | Built and verified on Android; development builds only until M-08 to M-10 complete the flow. Pending: Figma comparison of step 1 (`551:1608`), iOS QA     |
+| Everything else (M-04, M-08 to M-13, M-15 to M-26) | Not started                                                                                                                                               |
 | Device QA (see "Pending device checks")            | Pending; doesn't block other tasks                                                                                                                        |
 
 ## Phases

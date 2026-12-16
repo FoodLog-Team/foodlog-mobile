@@ -1,0 +1,76 @@
+import type { ReactNode } from "react";
+import { ScrollView, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+
+import { AppHeader } from "./app-header";
+import { AppText } from "./app-text";
+import { Logo } from "./logo";
+import { PageIndicator } from "./page-indicator";
+
+export interface FormScreenProgress {
+  /** Zero-based index of the current step. */
+  index: number;
+  /** Number of steps. */
+  count: number;
+}
+
+interface FormScreenLayoutProps {
+  /** Shows the back arrow. The Welcome screen has none. */
+  onBackPress?: () => void;
+  /** Step indicator under the back arrow (onboarding steps). */
+  progress?: FormScreenProgress;
+  title?: string;
+  children: ReactNode;
+}
+
+/**
+ * The shared frame of the Figma auth and onboarding screens: optional back arrow, optional step
+ * indicator, centered logo and title, then the form. Vertical spacing is measured from the Figma
+ * frames [I]. Logo at y=108 in both. With a step indicator (onboarding, `551:1608`, `589:2203`)
+ * the indicator sits at y=68, the title 48 below the logo's top and the fields 24 below the title;
+ * the auth screens keep their own measured gaps (44 and 28).
+ */
+export function FormScreenLayout({
+  onBackPress,
+  progress,
+  title,
+  children,
+}: FormScreenLayoutProps) {
+  return (
+    <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
+      <ScrollView
+        contentContainerClassName="grow px-screen pb-8 pt-4"
+        keyboardShouldPersistTaps="handled"
+      >
+        {onBackPress ? (
+          <AppHeader variant="back" onBackPress={onBackPress} />
+        ) : (
+          // Keeps the logo at the same height as on the screens with a back arrow.
+          <View className="h-control" />
+        )}
+        {progress ? (
+          <>
+            <PageIndicator
+              count={progress.count}
+              index={progress.index}
+              className="mt-2 self-center"
+            />
+            <Logo className="mt-8 self-center" />
+          </>
+        ) : (
+          <Logo className="mt-12 self-center" />
+        )}
+        {title ? (
+          <AppText
+            variant="h2"
+            accessibilityRole="header"
+            className={`${progress ? "mt-12" : "mt-11"} text-center`}
+          >
+            {title}
+          </AppText>
+        ) : null}
+        <View className={`${progress ? "mt-6" : "mt-7"} gap-4`}>{children}</View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}

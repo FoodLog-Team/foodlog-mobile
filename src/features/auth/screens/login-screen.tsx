@@ -6,7 +6,7 @@ import { ApiError, getErrorMessage } from "@/shared/api/errors";
 import { Button } from "@/shared/ui/button";
 import { TextField } from "@/shared/ui/text-field";
 
-import { AuthScreenLayout } from "../components/auth-screen-layout";
+import { FormScreenLayout } from "@/shared/ui/form-screen-layout";
 import { useLoginMutation } from "../hooks/use-auth-mutations";
 import {
   INCORRECT_PASSWORD_MESSAGE,
@@ -48,7 +48,7 @@ export function LoginScreen() {
   const onSubmit = () => void submitForm();
 
   return (
-    <AuthScreenLayout title="Welcome back, let's continue" onBackPress={() => router.back()}>
+    <FormScreenLayout title="Welcome back, let's continue" onBackPress={() => router.back()}>
       <Controller
         control={control}
         name="password"
@@ -75,6 +75,6 @@ export function LoginScreen() {
         disabled={!formState.isValid}
         loading={loginMutation.isPending}
       />
-    </AuthScreenLayout>
+    </FormScreenLayout>
   );
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ComponentRef, type Ref } from "react";
 import { Platform, TextInput, View, type TextInputProps } from "react-native";
 
 import { useThemeColors, type ThemeColorName } from "@/shared/theme/theme";
@@ -40,6 +40,8 @@ export interface TextFieldProps extends Omit<TextInputProps, "style" | "editable
   disabled?: boolean;
   /** Layout classes for the outer container. */
   className?: string;
+  /** The inner TextInput, e.g. to move focus to the next field. */
+  ref?: Ref<ComponentRef<typeof TextInput>>;
 }
 
 /**
@@ -61,6 +63,7 @@ export function TextField({
   onBlur,
   accessibilityLabel,
   accessibilityHint,
+  ref,
   ...inputProps
 }: TextFieldProps) {
   const colors = useThemeColors();
@@ -98,6 +101,7 @@ export function TextField({
       >
         {leadingIcon ? <Icon name={leadingIcon} color={iconColor} /> : null}
         <TextInput
+          ref={ref}
           value={value}
           editable={!disabled}
           secureTextEntry={isPassword && hidden}
