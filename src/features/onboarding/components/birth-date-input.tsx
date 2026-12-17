@@ -9,7 +9,7 @@ import { useOnboardingForm } from "./onboarding-form-provider";
 
 type InputRef = ComponentRef<typeof TextInput>;
 
-/** Field order and lengths. Figma uses MM / DD / YYYY; the order is still an open design question. */
+/** Field order and lengths, as in Figma: MM / DD / YYYY, three equal fields. */
 const PARTS = [
   { name: "month", placeholder: "MM", label: "Month", maxLength: 2 },
   { name: "day", placeholder: "DD", label: "Day", maxLength: 2 },
@@ -26,9 +26,10 @@ interface BirthDateInputProps {
 }
 
 /**
- * Figma "Date of Birth Field" in `551:1608`: a label and three number fields. Typing the last
- * digit of the month or day moves the focus forward (Backspace doesn't move back yet). Only
- * digits are kept. The value stays three strings; the M-05 rules turn them into `YYYY-MM-DD`.
+ * Figma "Date of Birth Field" in `551:1608`: the label "Enter your date of birth", 8 above three
+ * equal 48-tall fields about 9 apart [C]. Typing the last digit of the month or day moves the
+ * focus forward (Backspace doesn't move back yet). Only digits are kept. The value stays three
+ * strings; the M-05 rules turn them into `YYYY-MM-DD`.
  */
 export function BirthDateInput({ error, onComplete }: BirthDateInputProps) {
   const { control } = useOnboardingForm();
@@ -39,10 +40,11 @@ export function BirthDateInput({ error, onComplete }: BirthDateInputProps) {
   } satisfies Record<PartName, unknown>;
 
   return (
-    <View className="gap-1">
-      {/* Label text isn't confirmed in Figma [U]. */}
-      <AppText variant="body">Enter your date of birth</AppText>
-      <View className="flex-row gap-3">
+    <View className="gap-2">
+      <AppText variant="body" tone="contentBody">
+        Enter your date of birth
+      </AppText>
+      <View className="flex-row gap-[9px]">
         {PARTS.map((part, index) => {
           const next = PARTS[index + 1];
           return (
@@ -74,7 +76,7 @@ export function BirthDateInput({ error, onComplete }: BirthDateInputProps) {
                   returnKeyType={next ? "next" : "done"}
                   onSubmitEditing={() => next && refs[next.name].current?.focus()}
                   accessibilityHint={error}
-                  className={part.name === "year" ? "flex-[1.4]" : "flex-1"}
+                  className="flex-1"
                 />
               )}
             />

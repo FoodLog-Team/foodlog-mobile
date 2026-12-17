@@ -39,6 +39,21 @@ const primitives = {
 };
 
 /**
+ * Colors the Figma components and screens render that are missing from the "Colors" frame.
+ * Read from the rendered canvas of the UI kit (Selectable Cards 660:1459, Button 394:1440, Input,
+ * Page Indicator) and of the onboarding frames (551:1608, 589:2203, 610:2522, 688:1558) [C].
+ * Components never use these directly.
+ */
+const renderedPrimitives = {
+  /** Disabled primary button, selected card outline, active page indicator. */
+  primary60: "#77A6AC",
+  /** Selected card fill, inactive page indicator, disabled primary button text. */
+  gray5: "#CDD5D5",
+  /** Selectable card fill. */
+  grayCard: "#F5F4EB",
+};
+
+/**
  * Semantic color roles. Keys become Tailwind color names in kebab-case
  * (`contentSecondary` → `text-content-secondary`).
  */
@@ -50,12 +65,16 @@ const themes = {
     surface: primitives.gray0,
     /** Main text and icons [I]. */
     content: primitives.gray100,
+    /** Field labels, card descriptions and unit suffixes in the onboarding steps [C]. */
+    contentBody: primitives.gray80,
     /** Secondary text, labels and helper text [C]. */
     contentSecondary: primitives.gray60,
     /** Placeholders and disabled text [C]. */
     contentMuted: primitives.gray30,
-    /** Default 1px outline of inputs and cards [I]. */
+    /** Default 1px outline of selectable cards [C]. */
     line: primitives.gray30,
+    /** 1px outline of an empty or focused input, Figma Input Default and Focus [C]. */
+    lineInput: primitives.gray60,
     /** Outline of filled inputs and secondary buttons [I]. */
     lineStrong: primitives.gray100,
     /** Divider line [I: looks lighter than outlines in the drawer]. */
@@ -64,14 +83,23 @@ const themes = {
     primary: primitives.primary100,
     /** Primary button, pressed [C]. */
     primaryPressed: primitives.primary90,
-    /** Primary button, disabled [C]. */
-    primaryDisabled: primitives.primary70,
+    /** Primary button, disabled: Figma Button 394:1440 renders #77A6AC, not Primary 70 [C]. */
+    primaryDisabled: renderedPrimitives.primary60,
     /** Text and icons on primary or accent fills [C]. */
     onPrimary: primitives.gray0,
+    /** Text of a disabled primary button [C]. */
+    onPrimaryDisabled: renderedPrimitives.gray5,
     /** Active drawer item, active radio and tab [C]. */
     accent: primitives.primary80,
-    /** Selected card fill and pressed secondary button fill [C]. */
-    selected: primitives.gray10,
+    /** Selectable card fill [C]. */
+    card: renderedPrimitives.grayCard,
+    /** Selected card fill and pressed secondary button fill: the kit renders #CDD5D5 [C]. */
+    selected: renderedPrimitives.gray5,
+    /** Outline of a selected card [C]. */
+    selectedLine: renderedPrimitives.primary60,
+    /** Page indicator: current step and the other steps [C]. */
+    indicatorActive: renderedPrimitives.primary60,
+    indicatorInactive: renderedPrimitives.gray5,
     /** Focused input outline [I]. */
     focus: primitives.info,
     /** Errors and destructive actions [C]. */
@@ -126,10 +154,12 @@ const radius = {
 const layout = {
   /** Screen side margin and grid margin, Grid 442:1485 [C]. */
   screen: 16,
-  /** Height of buttons, inputs and drawer items [C]. */
+  /** Height of buttons and drawer items, and minimum touch target [C]. */
   control: 44,
+  /** Height of text inputs, Figma Input and the onboarding fields [C]. */
+  input: 48,
   /** Icon size, Icon 442:1498 [C]. */
   icon: 24,
 };
 
-module.exports = { primitives, themes, fontFamily, typography, radius, layout };
+module.exports = { primitives, renderedPrimitives, themes, fontFamily, typography, radius, layout };

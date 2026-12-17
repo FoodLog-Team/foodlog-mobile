@@ -74,6 +74,37 @@ describe("TextField", () => {
     expect(onBlur).toHaveBeenCalledTimes(1);
   });
 
+  // Figma Input: Default and Focus share the #5D6060 outline, Filled is #171717, Error is red.
+  describe("outline", () => {
+    const outline = () =>
+      (screen.getByTestId("text-field-container").props as { className: string }).className
+        .split(" ")
+        .filter((name) => name.startsWith("border-"));
+
+    it("is the input outline when empty or focused", async () => {
+      await render(<TextField label="Weight" value="" />);
+      expect(outline()).toEqual(["border-line-input"]);
+
+      await fireEvent(screen.getByLabelText("Weight"), "focus");
+      expect(outline()).toEqual(["border-line-input"]);
+    });
+
+    it("is strong when filled and red with an error", async () => {
+      const { rerender } = await render(<TextField label="Weight" value="72" />);
+      expect(outline()).toEqual(["border-line-strong"]);
+
+      await rerender(<TextField label="Weight" value="7" error="Too low." />);
+      expect(outline()).toEqual(["border-danger"]);
+    });
+
+    it("is 48 tall", async () => {
+      await render(<TextField label="Weight" value="" />);
+      expect(
+        (screen.getByTestId("text-field-container").props as { className: string }).className,
+      ).toContain("min-h-input");
+    });
+  });
+
   describe("input text style", () => {
     const platformOS = Platform.OS;
 

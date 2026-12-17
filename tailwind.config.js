@@ -48,6 +48,7 @@ module.exports = {
         screen: px(layout.screen),
         control: px(layout.control),
         icon: px(layout.icon),
+        input: px(layout.input),
       },
     },
   },

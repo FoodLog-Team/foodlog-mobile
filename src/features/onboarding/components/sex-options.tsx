@@ -7,15 +7,15 @@ import { SelectableCard } from "@/shared/ui/selectable-card";
 
 import { useOnboardingForm } from "./onboarding-form-provider";
 
+/** In Figma's order: Female left, Male right. */
 const OPTIONS: readonly { value: Sex; label: string }[] = [
-  { value: "MALE", label: "Male" },
   { value: "FEMALE", label: "Female" },
+  { value: "MALE", label: "Male" },
 ];
 
 /**
- * Figma "Sex Field" in `551:1608`: a label and two selectable cards side by side (the frame's
- * history replaced two buttons with cards). Exactly one can be selected; screen readers hear a
- * radio group. Label text isn't confirmed in Figma [U].
+ * Figma "Sex Field" in `551:1608`: the label "What is your sex?", 10 above two 48-tall cards
+ * 16 apart [C]. Exactly one can be selected; screen readers hear a radio group.
  */
 export function SexOptions() {
   const { control } = useOnboardingForm();
@@ -25,20 +25,20 @@ export function SexOptions() {
       control={control}
       name="sex"
       render={({ field }) => (
-        <View className="gap-1">
-          <AppText variant="body" nativeID="sex-label">
-            Select your sex
+        <View className="gap-2.5">
+          <AppText variant="body" tone="contentBody" nativeID="sex-label">
+            What is your sex?
           </AppText>
           <View
             accessibilityRole="radiogroup"
             accessibilityLabelledBy="sex-label"
-            className="flex-row gap-3"
+            className="flex-row gap-4"
           >
             {OPTIONS.map((option) => (
               <SelectableCard
                 key={option.value}
                 title={option.label}
-                size="small"
+                size="compact"
                 selected={field.value === option.value}
                 onPress={() => field.onChange(option.value)}
                 className="flex-1"

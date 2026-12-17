@@ -28,10 +28,11 @@ const variantStyles: Record<ButtonVariant, VariantStyle> = {
   primary: {
     container: "bg-primary",
     pressedOverlay: "bg-primary-pressed",
+    // Figma Button 394:1440 Disabled: #77A6AC fill with #CDD5D5 text [C].
     disabled: "bg-primary-disabled",
     text: "onPrimary",
     textPressed: "onPrimary",
-    textDisabled: "onPrimary",
+    textDisabled: "onPrimaryDisabled",
   },
   secondary: {
     container: "border border-line-strong",

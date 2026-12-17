@@ -10,7 +10,8 @@ interface PageIndicatorProps {
 
 /**
  * Figma Page Indicator 589:2312: active step is a 20×8 pill, others are 8×8 dots,
- * 8px apart (4 steps = 68px) [C]. Dot colors aren't confirmed [U].
+ * 8px apart (4 steps = 68px) [C]. Pill #77A6AC, dots #CDD5D5, read from the UI kit and the
+ * onboarding frames [C].
  */
 export function PageIndicator({ count, index, className }: PageIndicatorProps) {
   return (
@@ -25,7 +26,7 @@ export function PageIndicator({ count, index, className }: PageIndicatorProps) {
         <View
           key={step}
           testID={step === index ? "page-indicator-active" : "page-indicator-dot"}
-          className={`h-2 rounded-full ${step === index ? "w-5 bg-primary" : "w-2 bg-selected"}`}
+          className={`h-2 rounded-full ${step === index ? "w-5 bg-indicator-active" : "w-2 bg-indicator-inactive"}`}
         />
       ))}
     </View>
