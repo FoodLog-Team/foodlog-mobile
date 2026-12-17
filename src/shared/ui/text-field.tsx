@@ -9,13 +9,15 @@ import { IconButton } from "./icon-button";
 
 type FieldState = "default" | "focus" | "filled" | "error" | "disabled";
 
-// Figma Input 478:1898: Default, Focus, Filled, Error [C]. Disabled isn't designed [U].
+// Figma Input 478:1898: Default, Focus, Filled, Error [C]. The kit renders Default and Focus with
+// the same #5D6060 outline (focus shows only the caret) and Filled with #171717. Disabled isn't
+// designed [U].
 const borderClasses: Record<FieldState, string> = {
-  default: "border-line",
-  focus: "border-focus",
+  default: "border-line-input",
+  focus: "border-line-input",
   filled: "border-line-strong",
   error: "border-danger",
-  disabled: "border-line opacity-60",
+  disabled: "border-line-input opacity-60",
 };
 
 const iconColors: Record<FieldState, ThemeColorName> = {
@@ -88,15 +90,16 @@ export function TextField({
   const textSizeClass = Platform.OS === "ios" ? "text-body-input" : "text-body";
 
   return (
-    <View className={["w-full gap-1", className].filter(Boolean).join(" ")}>
+    <View className={["w-full gap-2", className].filter(Boolean).join(" ")}>
       {label ? (
-        // Label style isn't confirmed in Figma [U]: body text for now.
-        <AppText variant="body" tone="content">
+        // Onboarding fields (551:1608, 589:2203): body text in Gray 80, 8 above the field [C].
+        <AppText variant="body" tone="contentBody">
           {label}
         </AppText>
       ) : null}
+      {/* 48 tall, text 8 from the left edge (Figma Input and the onboarding fields) [C]. */}
       <View
-        className={`min-h-control flex-row items-center gap-2 rounded-control border px-3 ${borderClasses[state]}`}
+        className={`min-h-input flex-row items-center gap-2 rounded-control border pl-2 pr-3 ${borderClasses[state]}`}
         testID="text-field-container"
       >
         {leadingIcon ? <Icon name={leadingIcon} color={iconColor} /> : null}
@@ -125,7 +128,7 @@ export function TextField({
           {...inputProps}
         />
         {suffix ? (
-          <AppText variant="body" tone="contentSecondary">
+          <AppText variant="body" tone="contentBody">
             {suffix}
           </AppText>
         ) : null}

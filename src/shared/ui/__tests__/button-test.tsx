@@ -24,6 +24,17 @@ describe("Button", () => {
     expect(button).toBeDisabled();
   });
 
+  // Figma Button 394:1440 Disabled: #77A6AC fill with #CDD5D5 text.
+  it("uses the disabled fill and text colors when disabled", async () => {
+    await render(<Button label="Continue" disabled />);
+
+    const { className } = screen.getByRole("button", { name: "Continue" }).props as {
+      className: string;
+    };
+    expect(className.split(" ")).toContain("bg-primary-disabled");
+    expect(screen.getByText("Continue").props.className).toContain("text-on-primary-disabled");
+  });
+
   it("shows a spinner, reports busy and blocks presses while loading", async () => {
     const onPress = jest.fn();
     await render(<Button label="Save change" onPress={onPress} loading />);

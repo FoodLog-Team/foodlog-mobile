@@ -11,9 +11,11 @@ import {
   WEIGHT_MESSAGES,
 } from "@/features/profile/lib/validation";
 
+import { ActivityStepScreen } from "../screens/activity-step-screen";
 import { BasicsStepScreen } from "../screens/basics-step-screen";
 import { MeasurementsStepScreen } from "../screens/measurements-step-screen";
 import { OnboardingPlaceholderScreen } from "../screens/onboarding-placeholder-screen";
+import { WeightGoalStepScreen } from "../screens/weight-goal-step-screen";
 
 const auth: AuthContextValue = {
   status: "signedIn",
@@ -34,6 +36,8 @@ const routes = {
   "(onboarding)/index": OnboardingPlaceholderScreen,
   "(onboarding)/basics": BasicsStepScreen,
   "(onboarding)/measurements": MeasurementsStepScreen,
+  "(onboarding)/activity": ActivityStepScreen,
+  "(onboarding)/weight-goal": WeightGoalStepScreen,
 };
 
 /** A birth date `years` years before today, in the device's calendar, as typed parts. */
@@ -72,6 +76,13 @@ async function completeBasics() {
   expect(screen.getByLabelText("Step 2 of 4")).toBeOnTheScreen();
 }
 
+async function completeMeasurements() {
+  await fireEvent.changeText(screen.getByLabelText("Enter your weight"), "70,5");
+  await fireEvent.changeText(screen.getByLabelText("Enter your height"), "176");
+  await fireEvent.press(continueButton());
+  expect(screen.getByLabelText("Step 3 of 4")).toBeOnTheScreen();
+}
+
 let fetchMock: jest.Mock;
 
 beforeEach(() => {
@@ -88,11 +99,23 @@ describe("onboarding entry (development only)", () => {
   it("starts the steps from the temporary entry screen", async () => {
     await openBasics();
 
-    expect(screen.getByText("Your date of birth and sex")).toBeOnTheScreen();
+    expect(screen.getByText("Let's start with the basics")).toBeOnTheScreen();
   });
 });
 
 describe("step 1: date of birth and sex", () => {
+  // Figma 551:1608: the labels' texts, and Female left of Male.
+  it("shows the Figma labels and the sex options in Figma's order", async () => {
+    await openBasics();
+
+    expect(screen.getByText("Enter your date of birth")).toBeOnTheScreen();
+    expect(screen.getByText("What is your sex?")).toBeOnTheScreen();
+    expect(screen.getAllByRole("radio").map((radio) => radio.props.accessibilityLabel)).toEqual([
+      "Female",
+      "Male",
+    ]);
+  });
+
   it("keeps Continue disabled until the date is valid and a sex is chosen", async () => {
     await openBasics();
     expect(continueButton()).toBeDisabled();
@@ -246,11 +269,13 @@ describe("one draft across the steps", () => {
     expect(continueButton()).toBeEnabled();
   });
 
-  it("returns to the entry after step 2 and keeps every answer when starting again", async () => {
+  it("keeps every answer through all four steps and after returning to the entry", async () => {
     await openBasics();
     await completeBasics();
-    await fireEvent.changeText(screen.getByLabelText("Enter your weight"), "70,5");
-    await fireEvent.changeText(screen.getByLabelText("Enter your height"), "176");
+    await completeMeasurements();
+    await fireEvent.press(screen.getByRole("radio", { name: /^Moderately active,/ }));
+    await fireEvent.press(continueButton());
+    await fireEvent.press(screen.getByRole("radio", { name: /^Lose Weight,/ }));
 
     await fireEvent.press(continueButton());
     await waitFor(() =>
@@ -259,9 +284,130 @@ describe("one draft across the steps", () => {
 
     await fireEvent.press(screen.getByRole("button", { name: "Start setup (dev)" }));
     expect(yearField()).toHaveDisplayValue("1995");
+    expect(screen.getByRole("radio", { name: "Female" })).toBeChecked();
     await fireEvent.press(continueButton());
     expect(screen.getByLabelText("Enter your weight")).toHaveDisplayValue("70,5");
     expect(screen.getByLabelText("Enter your height")).toHaveDisplayValue("176");
+    await fireEvent.press(continueButton());
+    expect(screen.getByRole("radio", { name: /^Moderately active,/ })).toBeChecked();
+    await fireEvent.press(continueButton());
+    expect(screen.getByRole("radio", { name: /^Lose Weight,/ })).toBeChecked();
+  });
+});
+
+describe("step 3: activity level", () => {
+  it("opens after step 2 with the indicator at 3 of 4 and four radio options", async () => {
+    await openBasics();
+    await completeBasics();
+    await completeMeasurements();
+
+    expect(screen.getByText("What's your activity level?")).toBeOnTheScreen();
+    // Figma 610:2522: each card reads its title and description.
+    expect(screen.getAllByRole("radio").map((radio) => radio.props.accessibilityLabel)).toEqual([
+      "Sedentary, Mostly sitting, with little to no exercise.",
+      "Lightly active, Light activity or exercise 1–3 days a week.",
+      "Moderately active, Moderate exercise or physical activity 3–5 days a week.",
+      "Highly active, Intense exercise or physical activity 6–7 days a week.",
+    ]);
+  });
+
+  it("keeps Continue disabled until one option is chosen, and allows only one", async () => {
+    await openBasics();
+    await completeBasics();
+    await completeMeasurements();
+    expect(continueButton()).toBeDisabled();
+
+    await fireEvent.press(screen.getByRole("radio", { name: /^Sedentary,/ }));
+    await fireEvent.press(screen.getByRole("radio", { name: /^Highly active,/ }));
+
+    expect(screen.getByRole("radio", { name: /^Highly active,/ })).toBeChecked();
+    expect(screen.getAllByRole("radio", { checked: true })).toHaveLength(1);
+    expect(continueButton()).toBeEnabled();
+  });
+
+  // Figma 610:2522 and 684:1454: one illustration per card, in both states.
+  it("shows one illustration per card, also after a choice", async () => {
+    await openBasics();
+    await completeBasics();
+    await completeMeasurements();
+    expect(screen.getAllByTestId("option-illustration")).toHaveLength(4);
+
+    await fireEvent.press(screen.getByRole("radio", { name: /^Moderately active,/ }));
+
+    expect(screen.getAllByTestId("option-illustration")).toHaveLength(4);
+  });
+
+  it("keeps the choice after going back from step 4", async () => {
+    await openBasics();
+    await completeBasics();
+    await completeMeasurements();
+    await fireEvent.press(screen.getByRole("radio", { name: /^Highly active,/ }));
+    await fireEvent.press(continueButton());
+    expect(screen.getByLabelText("Step 4 of 4")).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Back" }));
+
+    expect(screen.getByLabelText("Step 3 of 4")).toBeOnTheScreen();
+    expect(screen.getByRole("radio", { name: /^Highly active,/ })).toBeChecked();
+  });
+});
+
+describe("step 4: weight goal", () => {
+  async function openWeightGoal() {
+    await openBasics();
+    await completeBasics();
+    await completeMeasurements();
+    await fireEvent.press(screen.getByRole("radio", { name: /^Sedentary,/ }));
+    await fireEvent.press(continueButton());
+  }
+
+  it("shows the indicator at 4 of 4 and three radio options", async () => {
+    await openWeightGoal();
+
+    expect(screen.getByLabelText("Step 4 of 4")).toBeOnTheScreen();
+    expect(
+      screen.getByText("Choose your goal to set your daily calorie target."),
+    ).toBeOnTheScreen();
+    // Figma 688:1558: each card reads its title and description.
+    expect(screen.getAllByRole("radio").map((radio) => radio.props.accessibilityLabel)).toEqual([
+      "Lose Weight, Reduce your weight with a moderate calorie deficit.",
+      "Maintain Weight, Maintain your weight with your daily calorie goal.",
+      "Gain Weight, Increase your weight by consuming additional calories.",
+    ]);
+  });
+
+  it("keeps Continue disabled until one goal is chosen, and allows only one", async () => {
+    await openWeightGoal();
+    expect(continueButton()).toBeDisabled();
+
+    await fireEvent.press(screen.getByRole("radio", { name: /^Gain Weight,/ }));
+    await fireEvent.press(screen.getByRole("radio", { name: /^Maintain Weight,/ }));
+
+    expect(screen.getAllByRole("radio", { checked: true })).toHaveLength(1);
+    expect(screen.getByRole("radio", { name: /^Maintain Weight,/ })).toBeChecked();
+    expect(continueButton()).toBeEnabled();
+  });
+
+  // Figma 688:1558 and 688:1619: one illustration per card, in both states.
+  it("shows one illustration per card, also after a choice", async () => {
+    await openWeightGoal();
+    expect(screen.getAllByTestId("option-illustration")).toHaveLength(3);
+
+    await fireEvent.press(screen.getByRole("radio", { name: /^Lose Weight,/ }));
+
+    expect(screen.getAllByTestId("option-illustration")).toHaveLength(3);
+  });
+
+  it("returns to the onboarding entry without finishing onboarding (M-09 saves)", async () => {
+    await openWeightGoal();
+    await fireEvent.press(screen.getByRole("radio", { name: /^Maintain Weight,/ }));
+
+    await fireEvent.press(continueButton());
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Start setup (dev)" })).toBeOnTheScreen(),
+    );
+    expect(auth.finishOnboarding).not.toHaveBeenCalled();
   });
 });
 
@@ -272,13 +418,23 @@ describe("release builds", () => {
     (globalThis as unknown as { __DEV__: boolean }).__DEV__ = realDev;
   });
 
-  it("don't offer the unfinished steps and don't open them by URL", async () => {
-    (globalThis as unknown as { __DEV__: boolean }).__DEV__ = false;
+  it.each(["/basics", "/measurements", "/activity", "/weight-goal"])(
+    "don't offer the unfinished steps and don't open %s by URL",
+    async (url) => {
+      (globalThis as unknown as { __DEV__: boolean }).__DEV__ = false;
 
-    await renderRouter(routes, { initialUrl: "/basics" });
+      await renderRouter(routes, { initialUrl: url });
 
-    expect(screen.queryByText("Your date of birth and sex")).not.toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: "Continue to the app" })).toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: "Start setup (dev)" })).not.toBeOnTheScreen();
-  });
+      for (const title of [
+        "Let's start with the basics",
+        "Your current measurements",
+        "What's your activity level?",
+        "Choose your goal to set your daily calorie target.",
+      ]) {
+        expect(screen.queryByText(title)).not.toBeOnTheScreen();
+      }
+      expect(screen.getByRole("button", { name: "Continue to the app" })).toBeOnTheScreen();
+      expect(screen.queryByRole("button", { name: "Start setup (dev)" })).not.toBeOnTheScreen();
+    },
+  );
 });

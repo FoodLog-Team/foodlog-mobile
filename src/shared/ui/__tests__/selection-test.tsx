@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { Text } from "react-native";
 
 import { DrawerItem } from "../drawer-item";
 import { PageIndicator } from "../page-indicator";
@@ -32,6 +33,90 @@ describe("SelectableCard", () => {
   });
 });
 
+describe("SelectableCard look", () => {
+  const classesOf = (name: string | RegExp) =>
+    (screen.getByRole("radio", { name }).props as { className: string }).className.split(" ");
+
+  // Figma Selectable Cards 660:1459 and the onboarding frames.
+  it("uses the card fill and outline, and the selected ones when selected", async () => {
+    const { rerender } = await render(<SelectableCard title="Sedentary" selected={false} />);
+    expect(classesOf("Sedentary")).toEqual(expect.arrayContaining(["bg-card", "border-line"]));
+
+    await rerender(<SelectableCard title="Sedentary" selected />);
+    expect(classesOf("Sedentary")).toEqual(
+      expect.arrayContaining(["bg-selected", "border-selected-line"]),
+    );
+    expect(classesOf("Sedentary")).not.toContain("bg-card");
+  });
+
+  it("is at least 108 tall by default and 48 tall when compact", async () => {
+    const { rerender } = await render(<SelectableCard title="Sedentary" selected={false} />);
+    expect(classesOf("Sedentary")).toContain("min-h-[108px]");
+
+    await rerender(<SelectableCard title="Female" size="compact" selected={false} />);
+    expect(classesOf("Female")).toContain("min-h-input");
+  });
+
+  it("shows the title as H4 and the description as body text on full-width cards", async () => {
+    await render(
+      <SelectableCard title="Lose Weight" description="Reduce your weight." selected={false} />,
+    );
+
+    expect(screen.getByText("Lose Weight").props.className).toContain("text-h4");
+    expect(screen.getByText("Reduce your weight.").props.className).toContain("text-body");
+    expect(screen.getByText("Reduce your weight.").props.className).toContain("text-content-body");
+  });
+});
+
+describe("SelectableCard media position", () => {
+  const labels = () =>
+    screen.getAllByText(/^(Picture|Highly active)$/).map((node) => node.props.children);
+
+  it("shows the media right of the text by default", async () => {
+    await render(
+      <SelectableCard title="Highly active" selected={false} media={<Text>Picture</Text>} />,
+    );
+    expect(labels()).toEqual(["Highly active", "Picture"]);
+  });
+
+  it("shows the media left of the text with mediaPosition start", async () => {
+    await render(
+      <SelectableCard
+        title="Highly active"
+        selected={false}
+        media={<Text>Picture</Text>}
+        mediaPosition="start"
+      />,
+    );
+    expect(labels()).toEqual(["Picture", "Highly active"]);
+    expect(screen.getByRole("radio", { name: "Highly active" })).toBeOnTheScreen();
+  });
+});
+
+describe("SelectableCard with media on the left", () => {
+  const classesOf = (name: string) =>
+    (screen.getByRole("radio", { name }).props as { className: string }).className.split(" ");
+
+  // Figma 610:2522: 12 left padding and 11 to the text next to the 62-wide illustration.
+  it("uses the option card padding only when there is media on the left", async () => {
+    const { rerender } = await render(
+      <SelectableCard
+        title="Sedentary"
+        selected={false}
+        media={<Text>Picture</Text>}
+        mediaPosition="start"
+      />,
+    );
+    expect(classesOf("Sedentary")).toEqual(
+      expect.arrayContaining(["pl-3", "pr-4", "py-3", "gap-[11px]", "min-h-[108px]"]),
+    );
+
+    await rerender(<SelectableCard title="Sedentary" selected={false} mediaPosition="start" />);
+    expect(classesOf("Sedentary")).toEqual(expect.arrayContaining(["p-4", "gap-3"]));
+    expect(classesOf("Sedentary")).not.toContain("pl-3");
+  });
+});
+
 describe("PageIndicator", () => {
   it("announces the current step and renders one dot per step", async () => {
     await render(<PageIndicator count={4} index={1} />);
@@ -39,6 +124,17 @@ describe("PageIndicator", () => {
     expect(screen.getByLabelText("Step 2 of 4")).toBeOnTheScreen();
     expect(screen.getAllByTestId("page-indicator-dot")).toHaveLength(3);
     expect(screen.getAllByTestId("page-indicator-active")).toHaveLength(1);
+  });
+
+  it("colors the current step and the other steps like Figma", async () => {
+    await render(<PageIndicator count={4} index={2} />);
+
+    expect(screen.getByTestId("page-indicator-active").props.className).toContain(
+      "bg-indicator-active",
+    );
+    for (const dot of screen.getAllByTestId("page-indicator-dot")) {
+      expect(dot.props.className).toContain("bg-indicator-inactive");
+    }
   });
 });
 

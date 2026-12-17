@@ -12,8 +12,8 @@ import { useOnboardingStep } from "../hooks/use-onboarding-step";
 import { ONBOARDING_STEP_COUNT, stepIndex } from "../lib/steps";
 
 /**
- * Onboarding step 1, Figma `551:1608` ("Enter Date of Birth and Sex"), built from its layer
- * structure: title, date of birth, sex, Continue. Title text isn't confirmed in Figma [U].
+ * Onboarding step 1, Figma `551:1608` (empty) and `561:1909` (filled, Male selected): title, date
+ * of birth, sex, then Continue 24 below the cards (not pinned to the bottom).
  */
 export function BasicsStepScreen() {
   const router = useRouter();
@@ -29,13 +29,18 @@ export function BasicsStepScreen() {
 
   return (
     <FormScreenLayout
-      title="Your date of birth and sex"
+      title="Let's start with the basics"
       progress={{ index: stepIndex("basics"), count: ONBOARDING_STEP_COUNT }}
       onBackPress={() => router.back()}
     >
       <BirthDateInput error={dateError} onComplete={() => setLeftDate(true)} />
       <SexOptions />
-      <Button label="Continue" disabled={!valid} onPress={() => router.push("/measurements")} />
+      <Button
+        label="Continue"
+        disabled={!valid}
+        onPress={() => router.push("/measurements")}
+        className="mt-2"
+      />
     </FormScreenLayout>
   );
 }

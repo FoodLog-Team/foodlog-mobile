@@ -21,6 +21,12 @@ interface FormScreenLayoutProps {
   progress?: FormScreenProgress;
   title?: string;
   children: ReactNode;
+  /**
+   * Pinned to the bottom when the content is shorter than the screen, e.g. Continue on onboarding
+   * steps 3 and 4 (Figma y=784 of 844, 16 above the bottom edge, so 16 above the safe area here).
+   * When the content is taller (small screens, large text), it scrolls below the content.
+   */
+  footer?: ReactNode;
 }
 
 /**
@@ -35,11 +41,12 @@ export function FormScreenLayout({
   progress,
   title,
   children,
+  footer,
 }: FormScreenLayoutProps) {
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
       <ScrollView
-        contentContainerClassName="grow px-screen pb-8 pt-4"
+        contentContainerClassName={`grow px-screen pt-4 ${footer ? "pb-4" : "pb-8"}`}
         keyboardShouldPersistTaps="handled"
       >
         {onBackPress ? (
@@ -70,6 +77,7 @@ export function FormScreenLayout({
           </AppText>
         ) : null}
         <View className={`${progress ? "mt-6" : "mt-7"} gap-4`}>{children}</View>
+        {footer ? <View className="mt-auto pt-8">{footer}</View> : null}
       </ScrollView>
     </SafeAreaView>
   );
