@@ -18,14 +18,16 @@ import { ONBOARDING_STEP_COUNT, stepIndex } from "../lib/steps";
 export function BasicsStepScreen() {
   const router = useRouter();
   const { control } = useOnboardingForm();
-  const { valid, errors } = useOnboardingStep("basics");
+  const { valid, errors, serverErrors } = useOnboardingStep("basics");
   const date = useWatch({ control, name: "dateOfBirth" });
   const [leftDate, setLeftDate] = useState(false);
 
   // Show the date's message once all three parts are typed or the user left the year, so a
-  // disabled Continue always comes with a reason (e.g. under 18), but not while typing.
+  // disabled Continue always comes with a reason (e.g. under 18), but not while typing. A message
+  // from the backend (M-09: it checks 18+ against its own date) shows right away.
   const dateTyped = Boolean(date?.month && date?.day && date?.year?.length === 4);
-  const dateError = dateTyped || leftDate ? errors.dateOfBirth : undefined;
+  const dateError =
+    serverErrors.dateOfBirth ?? (dateTyped || leftDate ? errors.dateOfBirth : undefined);
 
   return (
     <FormScreenLayout
@@ -34,7 +36,7 @@ export function BasicsStepScreen() {
       onBackPress={() => router.back()}
     >
       <BirthDateInput error={dateError} onComplete={() => setLeftDate(true)} />
-      <SexOptions />
+      <SexOptions error={serverErrors.sex} />
       <Button
         label="Continue"
         disabled={!valid}
