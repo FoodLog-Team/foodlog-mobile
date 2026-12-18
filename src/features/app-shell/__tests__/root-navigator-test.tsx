@@ -131,6 +131,15 @@ describe("RootNavigator onboarding guard", () => {
     expect(rendered).not.toContain("Home screen");
   });
 
+  it("leaves nothing to go back to from the offer, so Back can't return to registration", async () => {
+    await renderRouter(routes, { initialUrl: "/create-password" });
+    await act(() => setSession(ONBOARDING));
+    expect(screen.getByText("Onboarding screen")).toBeOnTheScreen();
+
+    // Android Back on the first screen of the stack leaves the app instead (M-10).
+    expect(router.canGoBack()).toBe(false);
+  });
+
   it("opens the app, not onboarding, after a login", async () => {
     await renderRouter(routes, { initialUrl: "/login" });
 
