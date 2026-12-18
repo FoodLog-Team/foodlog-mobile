@@ -9,8 +9,8 @@ import { useThemeColors } from "@/shared/theme/theme";
  * `/(onboarding)` when the session switches into onboarding, and that resolves to this `index`.
  *
  * The form draft lives here, around the stack, so answers survive moving between the steps.
- * The steps are reachable only in development until the flow is complete (M-09 saves the answers,
- * M-10 replaces the temporary entry with the designed offer).
+ * The entry is the "Set up or skip" offer (M-10); "Set Goal" starts the four steps, and the last
+ * one saves the answers (M-09).
  */
 export default function OnboardingLayout() {
   const colors = useThemeColors();
@@ -21,12 +21,10 @@ export default function OnboardingLayout() {
         screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}
       >
         <Stack.Screen name="index" />
-        <Stack.Protected guard={__DEV__}>
-          <Stack.Screen name="basics" />
-          <Stack.Screen name="measurements" />
-          <Stack.Screen name="activity" />
-          <Stack.Screen name="weight-goal" />
-        </Stack.Protected>
+        <Stack.Screen name="basics" />
+        <Stack.Screen name="measurements" />
+        <Stack.Screen name="activity" />
+        <Stack.Screen name="weight-goal" />
       </Stack>
     </OnboardingFormProvider>
   );

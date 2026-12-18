@@ -17,7 +17,7 @@ import { createQueryClient } from "@/shared/api/query-client";
 import { ActivityStepScreen } from "../screens/activity-step-screen";
 import { BasicsStepScreen } from "../screens/basics-step-screen";
 import { MeasurementsStepScreen } from "../screens/measurements-step-screen";
-import { OnboardingPlaceholderScreen } from "../screens/onboarding-placeholder-screen";
+import { OnboardingOfferScreen } from "../screens/onboarding-offer-screen";
 import { WeightGoalStepScreen } from "../screens/weight-goal-step-screen";
 
 const auth: AuthContextValue = {
@@ -42,7 +42,7 @@ function TestRoot({ children }: { children?: ReactNode }) {
 const routes = {
   _layout: () => <TestRoot />,
   "(onboarding)/_layout": OnboardingLayout,
-  "(onboarding)/index": OnboardingPlaceholderScreen,
+  "(onboarding)/index": OnboardingOfferScreen,
   "(onboarding)/basics": BasicsStepScreen,
   "(onboarding)/measurements": MeasurementsStepScreen,
   "(onboarding)/activity": ActivityStepScreen,
@@ -74,7 +74,7 @@ async function typeBirthDate(parts: { month: string; day: string; year: string }
 
 async function openBasics() {
   await renderRouter(routes, { initialUrl: "/" });
-  await fireEvent.press(screen.getByRole("button", { name: "Start setup (dev)" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Set Goal" }));
   expect(screen.getByLabelText("Step 1 of 4")).toBeOnTheScreen();
 }
 
@@ -128,11 +128,50 @@ afterEach(() => {
   queryClient.clear();
 });
 
-describe("onboarding entry (development only)", () => {
-  it("starts the steps from the temporary entry screen", async () => {
-    await openBasics();
+describe("the offer: set up or skip (M-10)", () => {
+  // Figma 1536:7155.
+  it("shows the Figma texts, both choices and the picture, without a back arrow", async () => {
+    await renderRouter(routes, { initialUrl: "/" });
 
+    expect(screen.getByRole("header", { name: "Your Profile Is Ready!" })).toBeOnTheScreen();
+    expect(
+      screen.getByText("Set your daily calorie goal now or skip this step and do it later."),
+    ).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Set Goal" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Skip" })).toBeEnabled();
+    expect(screen.getByTestId("offer-illustration")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Back" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: /\(dev\)/ })).not.toBeOnTheScreen();
+  });
+
+  it("starts the steps with Set Goal, and Back on step 1 returns to the offer", async () => {
+    await openBasics();
     expect(screen.getByText("Let's start with the basics")).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Back" }));
+
+    expect(screen.getByRole("header", { name: "Your Profile Is Ready!" })).toBeOnTheScreen();
+    expect(auth.finishOnboarding).not.toHaveBeenCalled();
+  });
+
+  it("finishes onboarding with Skip, once, without sending anything", async () => {
+    let finish: () => void = () => {};
+    jest.mocked(auth.finishOnboarding).mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    await renderRouter(routes, { initialUrl: "/" });
+
+    await fireEvent.press(screen.getByRole("button", { name: "Skip" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Skip" }));
+
+    expect(auth.finishOnboarding).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Skip" })).toBeBusy();
+    expect(screen.getByRole("button", { name: "Set Goal" })).toBeDisabled();
+    finish();
+    // afterEach: no request was sent.
   });
 });
 
@@ -582,23 +621,16 @@ describe("release builds", () => {
     (globalThis as unknown as { __DEV__: boolean }).__DEV__ = realDev;
   });
 
-  it.each(["/basics", "/measurements", "/activity", "/weight-goal"])(
-    "don't offer the unfinished steps and don't open %s by URL",
-    async (url) => {
-      (globalThis as unknown as { __DEV__: boolean }).__DEV__ = false;
+  // Since M-10 the whole flow ships: the steps are no longer development-only.
+  it("start the steps from the offer and reach step 4", async () => {
+    (globalThis as unknown as { __DEV__: boolean }).__DEV__ = false;
 
-      await renderRouter(routes, { initialUrl: url });
+    await openBasics();
+    await completeBasics();
+    await completeMeasurements();
+    await fireEvent.press(screen.getByRole("radio", { name: /^Moderately active,/ }));
+    await fireEvent.press(continueButton());
 
-      for (const title of [
-        "Let's start with the basics",
-        "Your current measurements",
-        "What's your activity level?",
-        "Choose your goal to set your daily calorie target.",
-      ]) {
-        expect(screen.queryByText(title)).not.toBeOnTheScreen();
-      }
-      expect(screen.getByRole("button", { name: "Continue to the app" })).toBeOnTheScreen();
-      expect(screen.queryByRole("button", { name: "Start setup (dev)" })).not.toBeOnTheScreen();
-    },
-  );
+    expect(screen.getByLabelText("Step 4 of 4")).toBeOnTheScreen();
+  });
 });

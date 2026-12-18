@@ -100,11 +100,11 @@ src/app/
     meals/[id]…             Planned: meal details and editing
   (onboarding)/             Right after registration only (M-06)
     _layout.tsx             Stack
-    index.tsx               Temporary entry with "Continue to the app"; M-10 replaces it with the offer
-    basics.tsx              Step 1: date of birth and sex (M-07; development builds only for now)
-    measurements.tsx        Step 2: weight and height (M-07; development builds only for now)
-    activity.tsx            Step 3: activity level (M-08; development builds only for now)
-    weight-goal.tsx         Step 4: weight goal (M-08; development builds only for now)
+    index.tsx               "Set up or skip" offer: Set Goal or Skip (M-10)
+    basics.tsx              Step 1: date of birth and sex (M-07)
+    measurements.tsx        Step 2: weight and height (M-07)
+    activity.tsx            Step 3: activity level (M-08)
+    weight-goal.tsx         Step 4: weight goal, saves the answers (M-08, M-09)
   (dev)/ui-kit.tsx          Design-system gallery, reachable only in development (__DEV__)
 ```
 
@@ -186,11 +186,14 @@ The forms use React Hook Form with the Zod schemas in `lib/validation.ts`. The p
 - `AuthProvider` also exposes `{ status, signIn, signOut }` through `useAuth()`, and registers the session handlers with the API client. `signIn(accessToken, { acceptedTimeZone })` takes an optional zone the backend already stored (see "Time zone").
 - The root `RootNavigator` (`features/app-shell`) guards three groups with `Stack.Protected`: `(auth)` when signed out, `(onboarding)` when signed in with the onboarding flag, `(app)` when signed in without it; `(dev)/ui-kit` only with `__DEV__`. It renders nothing until the session is restored. Each guard has an explicit `redirectTo` with the entry for the current session: `/(auth)` when signed out, `/(onboarding)` with the onboarding flag, `/(app)/(drawer)` otherwise. So when the guards switch while a now-guarded screen is shown (registration, onboarding finished, logout, a lost session), the stack goes to that entry instead of Expo Router's implicit fallback, which picks the first unguarded route in its own sort order: in development `(dev)/ui-kit` tied with `(onboarding)` there and opened after registration. Each entry must stay its group's `index`, because the redirect resolves to the group's `index` (an `initialRouteName` or a top-level route ends on "Unmatched route"). `root-navigator-test.tsx` covers this, including the routes in Metro's alphabetical order.
 
-### Onboarding steps (M-07, M-08)
+### Onboarding offer and steps (M-07 to M-10)
 
 - One React Hook Form draft for the whole wizard (`features/onboarding/components/onboarding-form-provider.tsx`), mounted by `(onboarding)/_layout.tsx` around its stack, so answers survive Back and Continue. It uses `nutritionProfileFormSchema` from `features/profile` (M-05); each step checks its own fields with that schema's field rules (`hooks/use-onboarding-step.ts`) and enables Continue only when they pass. The steps send nothing; step 4 saves all answers at once (below). Killing the app drops the draft on purpose.
 - The four steps' order, routes, fields and the indicator's total live in `features/onboarding/lib/steps.ts`.
-- Until M-10 adds the designed offer, the steps are behind `Stack.Protected guard={__DEV__}` in the onboarding layout and start from a development-only "Start setup (dev)" button on the temporary entry. Release builds can't open them, not even by URL.
+- **Offer (M-10, `screens/onboarding-offer-screen.tsx`, Figma `1536:7155`).** The onboarding entry right after registration: "Your Profile Is Ready!", one line of explanation, "Set Goal" (opens step 1) and a text-only "Skip", which only calls `finishOnboarding()` and sends no request; a ref ignores a second tap. The texts are Figma's, confirmed by the developer on 2026-12-18. The plate picture is Figma's bitmap, exported at 3x (`assets/illustrations/plate_on_set_up_or_skip_screen.png`, 693×690) and shown at 231×230; it is decorative. Gaps were read from the rendered frame and are approximate.
+  - **No back arrow, unlike Figma:** after registration there is nothing to go back to, so the screen has none and Android Back leaves the app, as on Welcome (`root-navigator-test` checks that nothing is left to go back to). What Figma's arrow should do is an open designer question.
+- Android device check of the offer (M-10, 2026-12-18, by the developer): passed. Registration opens the offer with no Scan Food flash and the screen matches Figma `1536:7155`; Set Goal opens step 1, Back from step 1 returns to the offer, and finishing all four steps opens Scan Food; Skip opens Scan Food and it stays after killing and reopening the app; Android Back on the offer closes the app instead of showing registration. iOS is pending QA.
+- The whole flow ships: the steps are no longer development-only (they were behind `Stack.Protected guard={__DEV__}` until M-10). Back on step 1 returns to the offer.
 - **Saving (M-09, `hooks/use-submit-onboarding.ts`).** Continue on step 4 sends exactly one `PATCH /nutrition-profile` with all six fields (`toUpdateRequest` from M-05), and only after it succeeds calls `finishOnboarding()`; the route guards then swap onboarding for Scan Food, so Back can't return. The backend recalculates the target in the same transaction; the app calls nothing else and computes nothing. The mutation hook stores the returned profile and invalidates the target queries.
   - One action at a time: a ref ignores further taps on Continue or Skip until a failure releases it. While saving, Continue shows a spinner and Back is blocked (header arrow, Android back, iOS swipe).
   - A 400 with field errors sets each message on its field (error type `server`) and goes back (`router.dismissTo`) to the first step that owns one, where it shows right away and keeps Continue disabled until the field changes (`useOnboardingStep` clears it).
