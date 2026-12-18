@@ -16,7 +16,7 @@ const TITLE = "What's your activity level?";
  */
 export function ActivityStepScreen() {
   const router = useRouter();
-  const { valid } = useOnboardingStep("activity");
+  const { valid, serverErrors } = useOnboardingStep("activity");
 
   const onContinue = () => {
     const next = nextStep("activity");
@@ -36,6 +36,7 @@ export function ActivityStepScreen() {
         name="activityLevel"
         options={ACTIVITY_LEVEL_OPTIONS}
         accessibilityLabel={TITLE}
+        error={serverErrors.activityLevel}
       />
     </FormScreenLayout>
   );

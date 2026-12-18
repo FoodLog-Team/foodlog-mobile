@@ -1,3 +1,4 @@
+import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { Slot } from "expo-router";
 import { fireEvent, renderRouter, screen, waitFor } from "expo-router/testing-library";
 import type { ReactNode } from "react";
@@ -10,6 +11,8 @@ import {
   HEIGHT_MESSAGES,
   WEIGHT_MESSAGES,
 } from "@/features/profile/lib/validation";
+import { setSessionHandlers } from "@/shared/api/client";
+import { createQueryClient } from "@/shared/api/query-client";
 
 import { ActivityStepScreen } from "../screens/activity-step-screen";
 import { BasicsStepScreen } from "../screens/basics-step-screen";
@@ -25,8 +28,14 @@ const auth: AuthContextValue = {
   signOut: jest.fn(),
 };
 
+let queryClient: QueryClient;
+
 function TestRoot({ children }: { children?: ReactNode }) {
-  return <AuthContext.Provider value={auth}>{children ?? <Slot />}</AuthContext.Provider>;
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AuthContext.Provider value={auth}>{children ?? <Slot />}</AuthContext.Provider>
+    </QueryClientProvider>
+  );
 }
 
 // The real onboarding layout (with the form draft) and screens.
@@ -76,6 +85,17 @@ async function completeBasics() {
   expect(screen.getByLabelText("Step 2 of 4")).toBeOnTheScreen();
 }
 
+/** Answers all four steps (goal: Lose Weight) and stays on step 4. */
+async function fillAllSteps() {
+  await openBasics();
+  await completeBasics();
+  await completeMeasurements();
+  await fireEvent.press(screen.getByRole("radio", { name: /^Moderately active,/ }));
+  await fireEvent.press(continueButton());
+  await fireEvent.press(screen.getByRole("radio", { name: /^Lose Weight,/ }));
+  expect(screen.getByLabelText("Step 4 of 4")).toBeOnTheScreen();
+}
+
 async function completeMeasurements() {
   await fireEvent.changeText(screen.getByLabelText("Enter your weight"), "70,5");
   await fireEvent.changeText(screen.getByLabelText("Enter your height"), "176");
@@ -83,16 +103,29 @@ async function completeMeasurements() {
   expect(screen.getByLabelText("Step 3 of 4")).toBeOnTheScreen();
 }
 
+const BASE_URL = "http://test.local/api";
+
 let fetchMock: jest.Mock;
+/** Requests a test expects. Only saving on step 4 (M-09) sends one; the steps send nothing. */
+let expectedRequests: number;
 
 beforeEach(() => {
+  process.env.EXPO_PUBLIC_API_URL = BASE_URL;
   fetchMock = jest.fn();
   globalThis.fetch = fetchMock;
+  setSessionHandlers({
+    getAccessToken: async () => "access-jwt",
+    refreshAccessToken: async () => null,
+  });
+  queryClient = createQueryClient();
+  expectedRequests = 0;
+  jest.mocked(auth.finishOnboarding).mockReset().mockResolvedValue(undefined);
 });
 
 afterEach(() => {
-  // M-07 sends nothing: the profile is saved in M-09.
-  expect(fetchMock).not.toHaveBeenCalled();
+  expect(fetchMock).toHaveBeenCalledTimes(expectedRequests);
+  setSessionHandlers(null);
+  queryClient.clear();
 });
 
 describe("onboarding entry (development only)", () => {
@@ -269,27 +302,21 @@ describe("one draft across the steps", () => {
     expect(continueButton()).toBeEnabled();
   });
 
-  it("keeps every answer through all four steps and after returning to the entry", async () => {
-    await openBasics();
-    await completeBasics();
-    await completeMeasurements();
-    await fireEvent.press(screen.getByRole("radio", { name: /^Moderately active,/ }));
-    await fireEvent.press(continueButton());
-    await fireEvent.press(screen.getByRole("radio", { name: /^Lose Weight,/ }));
+  it("keeps every answer through all four steps and back to step 1", async () => {
+    await fillAllSteps();
+    const back = () => fireEvent.press(screen.getByRole("button", { name: "Back" }));
 
-    await fireEvent.press(continueButton());
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Start setup (dev)" })).toBeOnTheScreen(),
-    );
-
-    await fireEvent.press(screen.getByRole("button", { name: "Start setup (dev)" }));
-    expect(yearField()).toHaveDisplayValue("1995");
-    expect(screen.getByRole("radio", { name: "Female" })).toBeChecked();
-    await fireEvent.press(continueButton());
+    await back();
+    expect(screen.getByRole("radio", { name: /^Moderately active,/ })).toBeChecked();
+    await back();
     expect(screen.getByLabelText("Enter your weight")).toHaveDisplayValue("70,5");
     expect(screen.getByLabelText("Enter your height")).toHaveDisplayValue("176");
+    await back();
+    expect(yearField()).toHaveDisplayValue("1995");
+    expect(screen.getByRole("radio", { name: "Female" })).toBeChecked();
+
     await fireEvent.press(continueButton());
-    expect(screen.getByRole("radio", { name: /^Moderately active,/ })).toBeChecked();
+    await fireEvent.press(continueButton());
     await fireEvent.press(continueButton());
     expect(screen.getByRole("radio", { name: /^Lose Weight,/ })).toBeChecked();
   });
@@ -397,17 +424,154 @@ describe("step 4: weight goal", () => {
 
     expect(screen.getAllByTestId("option-illustration")).toHaveLength(3);
   });
+});
 
-  it("returns to the onboarding entry without finishing onboarding (M-09 saves)", async () => {
-    await openWeightGoal();
-    await fireEvent.press(screen.getByRole("radio", { name: /^Maintain Weight,/ }));
+describe("saving the answers (M-09)", () => {
+  const SAVED_PROFILE = {
+    userId: 7,
+    dateOfBirth: "1995-03-09",
+    height: 176,
+    weight: 70.5,
+    sex: "FEMALE",
+    activityLevel: "MODERATELY_ACTIVE",
+    weightGoal: "LOSE_WEIGHT",
+  };
+
+  function jsonResponse(body: unknown, status = 200) {
+    return new Response(JSON.stringify(body), {
+      status,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
+  /** A fetch that waits until the test lets it answer. */
+  function pendingResponse() {
+    let respond: (response: Response) => void = () => {};
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          respond = resolve;
+        }),
+    );
+    return (response: Response) => respond(response);
+  }
+
+  function requestAt(index: number) {
+    const [url, init] = fetchMock.mock.calls[index] as [string, RequestInit];
+    return { url, method: init.method, body: JSON.parse(String(init.body)) as unknown };
+  }
+
+  const skipButton = () => screen.queryByRole("button", { name: "Skip for now" });
+
+  it("sends all six answers in one PATCH, then finishes onboarding", async () => {
+    expectedRequests = 1;
+    const respond = pendingResponse();
+    await fillAllSteps();
+
+    await fireEvent.press(continueButton());
+
+    expect(continueButton()).toBeBusy();
+    expect(auth.finishOnboarding).not.toHaveBeenCalled();
+    expect(requestAt(0)).toEqual({
+      url: `${BASE_URL}/nutrition-profile`,
+      method: "PATCH",
+      body: {
+        dateOfBirth: "1995-03-09",
+        sex: "FEMALE",
+        height: 176,
+        weight: 70.5,
+        activityLevel: "MODERATELY_ACTIVE",
+        weightGoal: "LOSE_WEIGHT",
+      },
+    });
+
+    respond(jsonResponse(SAVED_PROFILE));
+
+    await waitFor(() => expect(auth.finishOnboarding).toHaveBeenCalledTimes(1));
+    expect(queryClient.getQueryData(["nutrition-profile"])).toEqual(SAVED_PROFILE);
+  });
+
+  it("ignores more taps and Back while saving", async () => {
+    expectedRequests = 1;
+    const respond = pendingResponse();
+    await fillAllSteps();
+
+    await fireEvent.press(continueButton());
+    await fireEvent.press(continueButton());
+    await fireEvent.press(screen.getByRole("button", { name: "Back" }));
+
+    expect(screen.getByLabelText("Step 4 of 4")).toBeOnTheScreen();
+    respond(jsonResponse(SAVED_PROFILE));
+    await waitFor(() => expect(auth.finishOnboarding).toHaveBeenCalledTimes(1));
+  });
+
+  it("keeps the answers after a failure, and a retry saves them", async () => {
+    expectedRequests = 2;
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ status: 500, message: "Internal error" }, 500))
+      .mockResolvedValueOnce(jsonResponse(SAVED_PROFILE));
+    await fillAllSteps();
 
     await fireEvent.press(continueButton());
 
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Start setup (dev)" })).toBeOnTheScreen(),
+      expect(screen.getByText("Something went wrong. Please try again.")).toBeOnTheScreen(),
     );
     expect(auth.finishOnboarding).not.toHaveBeenCalled();
+    expect(skipButton()).toBeOnTheScreen();
+    expect(screen.getByRole("radio", { name: /^Lose Weight,/ })).toBeChecked();
+
+    await fireEvent.press(continueButton());
+
+    await waitFor(() => expect(auth.finishOnboarding).toHaveBeenCalledTimes(1));
+    expect(requestAt(1).body).toEqual(requestAt(0).body);
+  });
+
+  it("offers Skip after a failure, which finishes onboarding without another request", async () => {
+    expectedRequests = 1;
+    fetchMock.mockRejectedValueOnce(new TypeError("Network request failed"));
+    await fillAllSteps();
+    expect(skipButton()).not.toBeOnTheScreen();
+
+    await fireEvent.press(continueButton());
+    await waitFor(() =>
+      expect(
+        screen.getByText("Can't reach the server. Check your internet connection and try again."),
+      ).toBeOnTheScreen(),
+    );
+
+    await fireEvent.press(screen.getByRole("button", { name: "Skip for now" }));
+
+    await waitFor(() => expect(auth.finishOnboarding).toHaveBeenCalledTimes(1));
+  });
+
+  it("goes back to the step of a field the backend rejected, until it is changed", async () => {
+    expectedRequests = 1;
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(
+        {
+          status: 400,
+          message: "Validation failed",
+          errors: { dateOfBirth: ["User must be at least 18 years old"] },
+        },
+        400,
+      ),
+    );
+    await fillAllSteps();
+
+    await fireEvent.press(continueButton());
+
+    await waitFor(() => expect(screen.getByLabelText("Step 1 of 4")).toBeOnTheScreen());
+    expect(screen.getByText("User must be at least 18 years old")).toBeOnTheScreen();
+    expect(continueButton()).toBeDisabled();
+    expect(auth.finishOnboarding).not.toHaveBeenCalled();
+
+    await fireEvent.changeText(dayField(), "08");
+
+    await waitFor(() =>
+      expect(screen.queryByText("User must be at least 18 years old")).not.toBeOnTheScreen(),
+    );
+    expect(continueButton()).toBeEnabled();
   });
 });
 

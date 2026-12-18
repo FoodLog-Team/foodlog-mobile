@@ -17,7 +17,7 @@ const OPTIONS: readonly { value: Sex; label: string }[] = [
  * Figma "Sex Field" in `551:1608`: the label "What is your sex?", 10 above two 48-tall cards
  * 16 apart [C]. Exactly one can be selected; screen readers hear a radio group.
  */
-export function SexOptions() {
+export function SexOptions({ error }: { error?: string }) {
   const { control } = useOnboardingForm();
 
   return (
@@ -45,6 +45,12 @@ export function SexOptions() {
               />
             ))}
           </View>
+          {/* The backend's message after a failed save (M-09). */}
+          {error ? (
+            <AppText variant="small" tone="danger" accessibilityLiveRegion="polite">
+              {error}
+            </AppText>
+          ) : null}
         </View>
       )}
     />

@@ -2,6 +2,7 @@ import { Controller } from "react-hook-form";
 import { Image, View } from "react-native";
 
 import type { OptionIllustration, ProfileOption } from "@/features/profile/lib/options";
+import { AppText } from "@/shared/ui/app-text";
 import { SelectableCard } from "@/shared/ui/selectable-card";
 
 import { useOnboardingForm } from "./onboarding-form-provider";
@@ -12,6 +13,8 @@ interface OptionCardsProps<TValue extends string> {
   options: readonly ProfileOption<TValue>[];
   /** Read by screen readers for the whole group, e.g. the step title. */
   accessibilityLabel: string;
+  /** The backend's message for this choice after a failed save (M-09), shown under the cards. */
+  error?: string;
 }
 
 /**
@@ -42,6 +45,7 @@ export function OptionCards<TValue extends string>({
   name,
   options,
   accessibilityLabel,
+  error,
 }: OptionCardsProps<TValue>) {
   const { control } = useOnboardingForm();
 
@@ -50,22 +54,29 @@ export function OptionCards<TValue extends string>({
       control={control}
       name={name}
       render={({ field }) => (
-        <View
-          accessibilityRole="radiogroup"
-          accessibilityLabel={accessibilityLabel}
-          className="gap-4"
-        >
-          {options.map((option) => (
-            <SelectableCard
-              key={option.value}
-              title={option.title}
-              description={option.description}
-              media={<OptionIllustrationSlot illustration={option.illustration} />}
-              mediaPosition="start"
-              selected={field.value === option.value}
-              onPress={() => field.onChange(option.value)}
-            />
-          ))}
+        <View className="gap-2">
+          <View
+            accessibilityRole="radiogroup"
+            accessibilityLabel={accessibilityLabel}
+            className="gap-4"
+          >
+            {options.map((option) => (
+              <SelectableCard
+                key={option.value}
+                title={option.title}
+                description={option.description}
+                media={<OptionIllustrationSlot illustration={option.illustration} />}
+                mediaPosition="start"
+                selected={field.value === option.value}
+                onPress={() => field.onChange(option.value)}
+              />
+            ))}
+          </View>
+          {error ? (
+            <AppText variant="small" tone="danger" accessibilityLiveRegion="polite">
+              {error}
+            </AppText>
+          ) : null}
         </View>
       )}
     />

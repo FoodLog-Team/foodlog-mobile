@@ -18,7 +18,7 @@ import { nextStep, ONBOARDING_STEP_COUNT, STEP_HREFS, stepIndex } from "../lib/s
 export function MeasurementsStepScreen() {
   const router = useRouter();
   const { control } = useOnboardingForm();
-  const { valid, errors } = useOnboardingStep("measurements");
+  const { valid, errors, serverErrors } = useOnboardingStep("measurements");
 
   const onContinue = () => {
     const next = nextStep("measurements");
@@ -46,7 +46,7 @@ export function MeasurementsStepScreen() {
               value={field.value ?? ""}
               onChangeText={field.onChange}
               onBlur={field.onBlur}
-              error={fieldState.isTouched ? errors.weight : undefined}
+              error={serverErrors.weight ?? (fieldState.isTouched ? errors.weight : undefined)}
             />
           )}
         />
@@ -62,7 +62,7 @@ export function MeasurementsStepScreen() {
               value={field.value ?? ""}
               onChangeText={field.onChange}
               onBlur={field.onBlur}
-              error={fieldState.isTouched ? errors.height : undefined}
+              error={serverErrors.height ?? (fieldState.isTouched ? errors.height : undefined)}
             />
           )}
         />
