@@ -11,6 +11,7 @@ import {
 } from "../create-password-screen";
 import { EmailScreen } from "../email-screen";
 import { LoginScreen } from "../login-screen";
+import { WelcomeScreen } from "../welcome-screen";
 
 const mockPush = jest.fn();
 const mockBack = jest.fn();
@@ -70,6 +71,32 @@ beforeEach(() => {
   mockPush.mockReset();
   mockBack.mockReset();
   mockParams = {};
+});
+
+describe("WelcomeScreen", () => {
+  // Figma 1536:7206 (M-04).
+  it("shows the Figma greeting, Get started and the picture, without Skip", async () => {
+    await renderScreen(<WelcomeScreen />);
+
+    expect(
+      screen.getByRole("header", {
+        name: "Hi! Would you like to log in to your account and set your goal?",
+      }),
+    ).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Get started" })).toBeEnabled();
+    expect(screen.getByTestId("welcome-illustration")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Skip" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Back" })).not.toBeOnTheScreen();
+  });
+
+  it("opens Email with Get started, without any request", async () => {
+    await renderScreen(<WelcomeScreen />);
+
+    await fireEvent.press(screen.getByRole("button", { name: "Get started" }));
+
+    expect(mockPush).toHaveBeenCalledWith("/email");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
 
 describe("EmailScreen", () => {

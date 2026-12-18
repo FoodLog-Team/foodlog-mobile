@@ -166,6 +166,10 @@ The parser handles the backend's actual formats, from `GlobalExceptionHandler`:
 
 Built in `src/features/auth`, following the Figma email-first flow: Welcome → email → `GET /auth/email-availability` → "Welcome back" (login) for a registered email or "Create a password" (registration) for a new one. Apple/Google sign-in and guest mode ("Skip") are out of the MVP.
 
+**Welcome (M-04, Figma `1536:7206`):** the logo, the greeting in the H3 style, "Get started" (opens Email) and the plate picture, Figma's bitmap exported at 3x (`assets/illustrations/plate_on_welcome_screen.png`, 837×690) and shown at 279×230; it is decorative. Gaps of 48, 32 and 48 were read from the rendered frame and are approximate. The screen scrolls, so small phones and large system text don't overlap. The Registration copy of the frame (`362:1329`) is the same apart from a few pixels.
+
+- Android device check (M-04, 2026-12-18, by the developer): passed. Signed out, Welcome matches Figma `1536:7206`; "Get started" opens Email; with the largest system font size the greeting wraps and the screen scrolls with nothing overlapping. A small (about 320 wide) screen was not reported separately. iOS is pending QA.
+
 The forms use React Hook Form with the Zod schemas in `lib/validation.ts`. The password rule is the same regular expression as the backend's `StrongPasswordValidator`. Login and registration both store the returned access token through `signIn`, and the route guard then opens the app.
 
 ### Backend contract (read from `foodlog-backend` `origin/develop` `a8f75c5`, 2026-12-13)
