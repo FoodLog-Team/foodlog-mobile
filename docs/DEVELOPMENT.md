@@ -10,7 +10,9 @@
   nvm use 24.22.3
   ```
 - **Expo Go** on your phone, in the version that supports SDK 58.
-- The **FoodLog backend** running locally (see `foodlog-backend/README.md`), for any work that calls the API.
+- The **FoodLog backend** running locally (see `foodlog-backend/README.md`), for any work that calls the API. Since `137c737` it needs `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` in **its own** `.env`, and its code refuses to start without them. Scanning also needs its Groq and USDA keys. Never put any of these in the mobile app: it gets what it needs from the backend.
+  - **Before upgrading a running backend to `e0ccb33` or newer:** two existing migrations (V5 and V7) were edited, so an older local database will very likely fail the migration check at startup. Recreating the database **deletes all its data**.
+  - The app and the running backend must match: since `e0ccb33` the time zone endpoint is `PUT /users/me/timezone`, and the app needs M-28 for it. Until then, time zone changes aren't saved on the new backend.
 
 ## Installation
 
