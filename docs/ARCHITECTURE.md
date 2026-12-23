@@ -7,6 +7,7 @@ This document records how FoodLog Mobile is structured and why. Update it when a
 - Ship the MVP with as little code and as few dependencies as possible.
 - Keep UI, data access and business rules apart, so features can be built and tested one at a time.
 - Treat the backend as the source of truth. The app shows and edits backend data; it doesn't duplicate backend logic.
+- Reuse before writing something new, and don't build for a possible future. The rules are in `CLAUDE.md`, "Engineering principles"; what to reuse for the planned screens is in "Reuse in the planned features" below.
 - Keep the non-UI code (API types, request functions, error handling) portable to the future Next.js web app.
 
 ## Feature-based structure
@@ -18,11 +19,12 @@ src/
     app-shell/             Root navigator and route guards, drawer menu, placeholder screens
     auth/                  Login, registration, session, token refresh, logout
     dev/                   UI kit gallery (development only)
-    profile/               User nutrition profile (age, sex, weight, activity…): data layer only so far
+    onboarding/            "Set up or skip" offer and the four steps after registration
+    profile/               User nutrition profile (age, sex, weight, activity…): data layer, validation and options; no screen yet
     nutrition-goals/       Planned: daily calorie and macro targets
     dashboard/             Planned: today's totals compared to targets
-    meal-analysis/         Planned: photo selection, upload, AI recognition, reviewing detected items
-    meals/                 Planned: saving, editing and deleting meals
+    meal-analysis/         Planned: photo selection, upload to Cloudinary, AI recognition, scan results
+    meals/                 Planned: editing ingredients, deleting meals
     history/               Planned: past days and meals
   shared/
     api/                   HTTP client, ApiError, QueryClient
@@ -37,17 +39,18 @@ Feature folders are created when the feature is implemented, not in advance. Onl
 
 ### Feature module responsibilities
 
-| Feature           | Owns                                                                                                          | Depends on             |
-| ----------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| `app-shell`       | The root navigator with its route guards, the drawer and its menu, placeholders for screens not built yet     | auth                   |
-| `dev`             | The `/ui-kit` gallery, including the session debug panel from `auth/dev`                                      | auth                   |
-| `auth`            | Login/register screens, the session context (is the user signed in?), storing and refreshing tokens, sign-out | shared                 |
-| `profile`         | Reading and updating the nutrition profile (the backend creates it at registration)                           | auth                   |
-| `nutrition-goals` | Calculated recommendations, choosing a target mode, custom targets                                            | profile                |
-| `dashboard`       | Today's calories and macros against the target                                                                | nutrition-goals, meals |
-| `meal-analysis`   | Picking or taking photos, uploading them, tracking analysis status, reviewing detected items and weights      | auth                   |
-| `meals`           | Saving, editing and deleting a meal and its items                                                             | meal-analysis          |
-| `history`         | Listing past days and their meals                                                                             | meals                  |
+| Feature           | Owns                                                                                                                 | Depends on             |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| `app-shell`       | The root navigator with its route guards, the drawer and its menu, placeholders for screens not built yet            | auth                   |
+| `dev`             | The `/ui-kit` gallery, including the session debug panel from `auth/dev`                                             | auth                   |
+| `auth`            | Login/register screens, the session context (is the user signed in?), storing and refreshing tokens, sign-out        | shared                 |
+| `onboarding`      | The offer after registration and the four steps, saving all answers with one request                                 | auth, profile          |
+| `profile`         | Reading and updating the nutrition profile (the backend creates it at registration)                                  | auth                   |
+| `nutrition-goals` | Calculated recommendations, choosing a target mode, custom targets                                                   | profile                |
+| `dashboard`       | Today's calories and macros against the target                                                                       | nutrition-goals, meals |
+| `meal-analysis`   | Picking or taking photos, uploading them to Cloudinary, creating the meal, tracking the analysis, showing the result | auth                   |
+| `meals`           | Editing the ingredients of a meal and deleting it                                                                    | meal-analysis          |
+| `history`         | Listing past days and their meals                                                                                    | meals                  |
 
 Inside a feature:
 
@@ -77,7 +80,7 @@ Expo Router with file-based routes in `src/app/`. Route files only connect a URL
 export { LoginScreen as default } from "@/features/auth/screens/login-screen";
 ```
 
-Navigation structure, with the routes that don't exist yet marked as planned. It follows the Figma design, which uses a **full-screen drawer menu** (logo + close, then Scan food, Food Diary and Profile, then "Need help?"), not tabs:
+Navigation structure, with the routes that don't exist yet marked as planned. It follows the Figma design, which uses a **full-screen drawer menu** (logo + close, then Scan food, Food Diary and Profile), not tabs. The app still shows "Need help?", which the final design no longer has; M-27 removes it and applies the new card look:
 
 ```
 src/app/
@@ -108,7 +111,7 @@ src/app/
   (dev)/ui-kit.tsx          Design-system gallery, reachable only in development (__DEV__)
 ```
 
-The `(onboarding)` group has its own guard: it opens only right after registration, never after login (see "Onboarding state" below and IMPLEMENTATION-PLAN.md, "Onboarding approach"). Its screens live in `features/onboarding`; the steps (M-07, M-08) join the group later.
+The `(onboarding)` group has its own guard: it opens only right after registration, never after login (see "Onboarding state" below and IMPLEMENTATION-PLAN.md, "Onboarding approach"). Its screens live in `features/onboarding`.
 
 The drawer uses Expo Router's `Drawer` (`expo-router/drawer`). Expo Router 58 bundles its own copy of the React Navigation drawer, so `@react-navigation/drawer` isn't installed. The drawer does need `react-native-gesture-handler` and `react-native-reanimated`, which are in `package.json`. It's configured with `drawerStyle.width: "100%"` and custom content built from `DrawerItem`. The shell lives in `src/features/app-shell`: `RootNavigator` (route guards, see "Authentication"), `AppDrawer` (navigator options and the connection to the menu), `DrawerMenu` (presentational, tested) and placeholder screens for destinations not built yet. The root layout wraps the app in `GestureHandlerRootView` for the drawer's gestures. Screens draw their own `AppHeader` (from `src/shared/ui`), so navigator headers are off. Out of MVP scope: Apple/Google sign-in and guest mode (both gone from the current Figma), and the Language (EN/UA) switch (still in Figma).
 
@@ -119,33 +122,120 @@ Access control uses Expo Router's protected routes (`Stack.Protected`) with the 
 `src/shared/api/client.ts` wraps the platform `fetch`. I chose plain `fetch` over Axios because:
 
 - It needs no dependency, and React Native and Next.js both provide it.
-- The backend's JSON and multipart (meal photo) requests don't need anything Axios adds.
+- The backend's requests use JSON or have no body and don't need anything Axios adds.
 - Interceptor-like behavior (attaching the token, refreshing it) fits in one small function.
 
 The client:
 
 - builds URLs from `EXPO_PUBLIC_API_URL` (which includes the backend's `/api` context path);
-- sends JSON bodies, or `FormData` for multipart uploads (supported and unit-tested, but no feature uploads files yet);
+- sends JSON bodies. It also accepts `FormData`, which nothing uses now that photos go to Cloudinary;
 - adds `Authorization: Bearer <token>` from the session handlers that the auth feature registers (`setSessionHandlers`), and on a 401 refreshes the token once and retries once (see "Authentication");
 - sends `credentials: "include"`, so the native cookie store handles the refresh cookie;
 - applies a timeout to each attempt (30 seconds by default, until the response arrives) and supports cancellation through `AbortSignal`;
 - turns every failed request into an `ApiError`. The one exception is a missing `EXPO_PUBLIC_API_URL`, which throws a `ConfigError` before anything is sent; `getErrorMessage` shows it as the generic "Something went wrong" text.
 
-On iOS and Android the global `fetch` is Expo's (`expo/fetch`), not React Native's: `expo/src/winter/runtime.native.ts` replaces it unless `EXPO_PUBLIC_USE_RN_FETCH` is set, and this project doesn't set it. For photo uploads, note that Expo's `fetch` accepts strings, `Blob`s and objects with a `bytes()` method as `FormData` parts. It throws on React Native's `{ uri, name, type }` file objects (`expo/src/winter/fetch/convertFormData.ts`). The backend detects the photo format from the file content and accepts only JPEG, PNG and WEBP, so iPhone HEIC photos must be converted to JPEG before upload; renaming the file isn't enough.
+On iOS and Android the global `fetch` is Expo's (`expo/fetch`), not React Native's: `expo/src/winter/runtime.native.ts` replaces it unless `EXPO_PUBLIC_USE_RN_FETCH` is set, and this project doesn't set it.
 
-### Photo upload (M-14 result)
+**One exception:** the photo upload to Cloudinary doesn't go through `apiRequest`, because it is another company's server. It must never get our access token. See the next section.
 
-The M-14 spike proved one upload method on a real Android phone in Expo Go (SDK 58, 2026-12-15). iOS isn't verified yet (pending QA). The spike code is kept off `develop`.
+### Photo upload
 
-- **Method:** pass `File` objects from `expo-file-system` straight to `FormData.append("photo1", file)` and `("photo2", file)`, add `plateSize` and `plateType` as text parts, and send the form with `apiRequest` (`POST /meals`). Expo's `fetch` reads each `File` with `bytes()`, takes the part's filename from `name` and its content type from `type`, and sets `Content-Type: multipart/form-data; boundary=…` itself. `apiRequest` needs no change, so the token and the single refresh on a 401 apply as for any request.
-- **Timeout:** pass a longer `timeoutMs` for the upload; the spike used 120 seconds instead of the default 30.
-- **Memory and progress:** Expo's `fetch` builds the whole multipart body in memory and reports no upload progress. Show a spinner, not a percentage.
-- **Not suitable:** `File.upload()` and upload tasks send one file per request and bypass `apiRequest`'s token refresh, but the backend needs both photos in one request.
-- **Picking files:** on Android `File.pickFileAsync` returns `content://` files; `File.name` is the last part of the URI and may have no extension. That's fine for the backend, which detects the format from the content. M-15 replaces the picker with the camera and gallery.
-- **Measured:** two photos, 1.07 MB together, returned 202 in 1331 ms over the laptop's hotspot; the backend stored both as JPEG. Polling `GET /meals/{id}` followed the meal to a terminal status. In that run it was `FAILED` / `RECOGNITION_FAILED`, because the local backend's AI key was invalid, which isn't an upload problem.
-- **Compression:** not tested in M-14; the photos were sent as picked. **Initial recommendation, to validate in M-15:** resize to a long edge of about 1600–2048 px and save as JPEG with quality about 0.7–0.8. This stays well under the 10 MB per photo and 21 MB per request limits and keeps the in-memory body small. Tune it against recognition quality.
-- **Dependency:** `expo-file-system` isn't installed on `develop` yet; M-15 adds it with `npx expo install` (bundled in Expo Go for SDK 58).
-- **Not checked:** an upload with an expired access token (optional; the app refreshes only after a 401, so a large upload could fail before that).
+Backend contract `e0ccb33`, read from code (unchanged since `137c737`). **Not tested on a phone yet:** M-16 (a) proves it. The endpoints and fields are in IMPLEMENTATION-PLAN.md, "Meals".
+
+1. `POST /photos/upload-signatures` (our API, through `apiRequest`) returns the Cloudinary account and two signed parameter sets.
+2. Each photo goes straight to Cloudinary.
+3. `POST /meals` (our API, JSON) sends `publicId`, `version` and `signature` from Cloudinary's answers, with the slot, plate size and plate type.
+4. `GET /meals/{id}` is polled for the result. It also returns the photo URLs.
+
+An expired access token is refreshed in step 1, before any photo is sent.
+
+**Upload method: `File.upload(url, options)`** from `expo-file-system`. Checked in the installed 58.0.14: type definitions, JavaScript and native code for both platforms. It sends from disk, reports progress (`onProgress`) and can be cancelled (`signal`). `File.createUploadTask` exists too, but adds only manual control we don't need. The package isn't a direct dependency yet; M-16 (a) adds it with `npx expo install`.
+
+| Option        | Value                                                                               | Why                                                                                                                       |
+| ------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `uploadType`  | `UploadType.MULTIPART`                                                              | The default sends the raw file                                                                                            |
+| `fieldName`   | `"file"`, always explicit                                                           | The type comment calls it the default, but both native versions fall back to the **file's name**. Cloudinary needs `file` |
+| `mimeType`    | `"image/jpeg"`                                                                      | Photos are converted first (M-15)                                                                                         |
+| `parameters`  | `api_key`, `public_id`, `timestamp`, `signature`, `overwrite: "false"`, all as text | `overwrite=false` is part of the signature, but isn't in the backend's answer                                             |
+| `sessionType` | `"foreground"`                                                                      | iOS defaults to a background session, which the system may continue or repeat on its own                                  |
+| `signal`      | Our own time limit and Cancel                                                       | There is no timeout option                                                                                                |
+
+The result is `{ status, body, headers }`, with `body` as text. **Non-2xx answers don't throw,** so check `status`. It throws when the file can't be read, the request fails or it is cancelled. Turn failures into `ApiError` in `features/meal-analysis/api`, so screens keep using `getErrorMessage`. Cloudinary's errors look like `{ "error": { "message": "…" } }`.
+
+#### When an upload fails
+
+First decide whether the result is known:
+
+- **Confirmed failure:** Cloudinary answered with a 4xx code. The photo was not accepted.
+- **Unknown result:** no usable answer arrived, so the photo may or may not be stored. The upload throws the same kind of error when the phone was offline and when the connection broke after sending.
+
+| Upload result                                                         | Type                         | What the app does                                                                                                      |
+| --------------------------------------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| 200 with `public_id`, `version` and `signature`                       | Success                      | Keeps all three for `POST /meals`                                                                                      |
+| 400: bad file or parameters                                           | Confirmed, permanent         | Doesn't repeat this photo; asks for another one                                                                        |
+| 401, 403, 404: keys, signature or account setup                       | Confirmed, permanent         | Shows a general error. A new signature from the same wrong setup won't help, unless the old one had expired (next row) |
+| Signature received more than one hour ago                             | Confirmed, fixable           | Gets a new signature, then uploads. Decided by its age, not by the error code, and checked before each upload          |
+| 420: too many requests                                                | Confirmed, temporary         | Asks the user to try again later. The same signature works while it is valid                                           |
+| Offline, connection lost, our time limit                              | **Unknown**, temporary       | When the user taps retry: new signature, then this photo again                                                         |
+| 5xx                                                                   | **Unknown**, temporary       | Same                                                                                                                   |
+| 200 without the three values, for example only `{ "existing": true }` | Stored, but not usable by us | Same. Never guess the values                                                                                           |
+
+A new signature brings a new `publicId`. That matters after an unknown result: with `overwrite=false`, Cloudinary skips an upload to an existing `publicId`, and documents only `{ "existing": true }` as the answer. If the first upload did succeed, that copy stays unused. A photo that already uploaded is kept, and photos from different signature requests can be combined. A 401 from Cloudinary says nothing about our session, so it must not refresh our token or sign the user out.
+
+| `POST /meals` result                          | Type                               | What the app does                                                                                                                                                             |
+| --------------------------------------------- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 202                                           | Success                            | Opens the meal                                                                                                                                                                |
+| 400 "Invalid photo"                           | Confirmed, permanent for this body | Doesn't resend it. The backend gives no reason, so the user starts again with the photos                                                                                      |
+| Offline, connection lost, our time limit, 5xx | **Unknown:** the meal may exist    | Loads the day's meals and looks for a photo URL that contains our `publicId`. Found: opens it. Not found: offers a retry with the same body, which can't create a second meal |
+
+Nothing is retried automatically, and photos and plate choices are kept after every failure.
+
+**Unresolved:**
+
+| Question                                                                                                                                     | Answered by                     |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| Does the answer for an existing photo also contain `version` and `signature`? The docs show only `existing`                                  | Phone test, M-16 (a)            |
+| Which codes do an expired signature, a wrong signature and a damaged file really return? If they overlap, 400 and 401 get one shared message | Phone test, M-16 (a)            |
+| Does our backend accept a real Cloudinary answer?                                                                                            | Phone test, M-16 (a)            |
+| Can a photo be stored although Cloudinary answered 5xx?                                                                                      | Not documented; stays "unknown" |
+| The same photos sent to `POST /meals` twice should give a 500. Can it return the saved meal?                                                 | Backend developer (BE-13)       |
+| Who deletes unused uploads?                                                                                                                  | Backend developer (BE-17)       |
+
+#### What still counts from the M-14 spike
+
+M-14 (2026-12-15, Android, Expo Go) proved the **old contract**, where both photos went to our API in one multipart request. That method no longer works. Still useful: two photos of 1.07 MB together took 1331 ms over a phone hotspot, and Android's picker can return `content://` files without an extension. Compression was never tested. Starting point for M-15: a long edge of about 1600–2048 px and JPEG quality of about 0.7–0.8. The backend accepts only JPEG, PNG and WEBP, so HEIC must be converted; renaming the file isn't enough.
+
+### Saving ingredient changes
+
+The design has one "Save change" button, but every change is its own request, and some of them interfere (BE-16, read from code): a rename that finishes after a weight change restores the old weight, and adding a product while the meal is processing returns 409. With two renames at once, the first to finish marks the meal `COMPLETED` too early. So the app sends them in this order:
+
+1. deletes;
+2. weights;
+3. renames and added products, **one at a time**, polling the meal after each until it is `COMPLETED` or `FAILED`.
+
+If one fails, stop, keep what the user typed and say what wasn't saved.
+
+### Meal names
+
+The AI creates the name during the analysis, and the user can change it with `PUT /meals/{id}?name=` (since `e0ccb33`). The backend's rules are in IMPLEMENTATION-PLAN.md, "Meals". In the app:
+
+- **Showing it:** the scan screen shows its progress view until the first analysis ends, not the name. Everywhere else, show `name` as returned. Don't compare it with "Not available" or "Not recognized"; use the meal's status for decisions.
+- **Renaming:** offer it only after the first analysis has ended, because the AI's answer replaces a name typed before that.
+- **Checking it:** trim it and allow 1 to 255 characters. The backend checks only for a blank name, and a longer one should give a 500.
+- **After saving:** the answer is the whole meal. Put it in the meal's query and refresh the day's list.
+
+### Reuse in the planned features
+
+| Need                                  | Reuse                                                                                                       | Change, made in that task                                                                                                   |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Dates in Home and Diary               | `localToday`, `daysInMonth`, `compareCalendarDates`, `formatIsoDate` (`features/profile/lib/validation.ts`) | Move to `shared/lib` at the second use. Own month grid, no calendar library                                                 |
+| Edit personal information             | `BirthDateInput`, `SexOptions` (now tied to the onboarding form)                                            | Take `control` as a prop and move to `profile`                                                                              |
+| Edit goal                             | `ACTIVITY_LEVEL_OPTIONS`, `WEIGHT_GOAL_OPTIONS`, `SelectableCard`, icons `gym`, `stat-up`, `stat-down`      | A collapsed row for unselected activity levels                                                                              |
+| Delete profile                        | The `LogOutScreen` layout                                                                                   | One shared confirmation layout                                                                                              |
+| Plate screen, header of the scan flow | `SelectableCard`, `AppHeader` with `onClosePress`                                                           | None                                                                                                                        |
+| Email on the Profile screen (M-24)    | The existing profile query and the target query from M-12                                                   | From `GET /users/me`, use only `email`. Edits already update the other two queries, and a second cached copy could disagree |
+| Upload errors                         | `ApiError`, `getErrorMessage`                                                                               | None                                                                                                                        |
+| Set a goal after skipping (M-11)      | The onboarding steps, `useSubmitOnboarding`                                                                 | What happens after saving becomes configurable                                                                              |
 
 Response bodies aren't validated at runtime. Feature API modules declare TypeScript types that mirror the backend DTOs. If a response turns out to be unreliable, add a Zod schema in that feature's `api/` file.
 
@@ -172,7 +262,7 @@ Built in `src/features/auth`, following the Figma email-first flow: Welcome → 
 
 The forms use React Hook Form with the Zod schemas in `lib/validation.ts`. The password rule is the same regular expression as the backend's `StrongPasswordValidator`. Login and registration both store the returned access token through `signIn`, and the route guard then opens the app.
 
-### Backend contract (read from `foodlog-backend` `origin/develop` `a8f75c5`, 2026-12-13)
+### Backend contract (read from `foodlog-backend` `origin/develop` `e0ccb33`, 2026-12-23)
 
 - `POST /auth/register` `{ email, password, confirmPassword, timezone }` → 201 `{ accessToken, refreshToken }`. `confirmPassword` is required; Figma has one password field, so the app sends the same value in both. `timezone` is required (see "Time zone"). 409 when the email is taken. Registration also creates a default nutrition profile and a recommended target (see IMPLEMENTATION-PLAN.md).
 - `POST /auth/login` `{ email, password }` → 200 `{ accessToken, refreshToken }`, 401 for wrong credentials. The password is also checked against the strength rule, so a weak password gets a 400 (the app shows the same "Incorrect password" text).
@@ -180,8 +270,9 @@ The forms use React Hook Form with the Zod schemas in `lib/validation.ts`. The p
 - The access token is a JWT valid for 15 minutes, and the refresh token is valid for 30 days. Both lifetimes and the cookie path are backend environment settings; the values here are from its `.env.example`.
 - The refresh token is set as an `HttpOnly`, `SameSite=Strict` cookie `refresh_token_cookie` on `Path=/api/auth`. Since `e8f7a0b` (2026-12-06) it's also in the response body of register, login and refresh. The app ignores that field: its `AccessTokenResponse` type declares only `accessToken`. `Secure` is configurable and defaults to on, so local HTTP development needs `REFRESH_TOKEN_COOKIE_SECURE=false` in the backend `.env`. `POST /auth/refresh` still reads the token **only from the cookie**, and rotates it. Reusing an already rotated token revokes all of the user's sessions. Refresh errors: 401 (missing, expired, revoked) or 404 (unknown).
 - `POST /auth/logout` also reads only the cookie. It revokes the refresh token and always clears the cookie (204, also without a cookie; 401/404 for an invalid token). An issued access token stays valid until it expires.
-- `PUT /auth/timezone?timezone=` changes the stored time zone. It needs the access token, has no body and answers 200 with an empty body. The app uses it (see "Time zone").
-- `POST /auth/logout-all` and `DELETE /auth/delete-account` (204) exist, but the app doesn't use them yet. Account deletion is planned (M-23).
+- `PUT /users/me/timezone?timezone=` changes the stored time zone. It needs the access token, has no body and answers 200 with an empty body. Until `137c737` the path was `PUT /auth/timezone`, and **the app still calls that old path; M-28 changes it** (see "Time zone").
+- `POST /auth/logout-all` and `DELETE /users/me/delete-account` (204, before `e0ccb33` under `/auth`) exist, but the app doesn't use them yet. Account deletion is planned (M-23).
+- `GET /users/me` returns `{ email, userNutritionProfile, nutritionTarget }`. The app doesn't use it yet; M-24 will take the email from it.
 
 ### Session
 
@@ -228,7 +319,7 @@ The forms use React Hook Form with the Zod schemas in `lib/validation.ts`. The p
 - `AuthProvider` also holds `needsOnboarding`, "the set-up offer after registration is still open", and `finishOnboarding()`. It keeps the flag in the same state value as `status`, so the guards switch in one render and Scan Food never flashes before the offer.
 - The flag is stored on the device next to the access token (SecureStore key `foodlog.onboardingPending`, see `session-store.ts`). Every sign-in writes it **before** the token: registration "yes", login "no", so a leftover flag never sends an existing user into onboarding. A token refresh doesn't touch it. `finishOnboarding()`, logout, a rejected refresh and (later) account deletion remove it.
 - At startup the flag is read only together with a token; a flag without a token is removed. A failure reading it counts as "no onboarding", so storage problems never lock the user out of the app.
-- Finishing or skipping sends no request. The backend has no onboarding state: registration creates a default profile and returns only tokens, and the "personalized profile" marker (BE-01) would only drive the later "Set your goal" reminder, never this guard.
+- Finishing or skipping sends no request. The backend has no onboarding state: registration creates a default profile and returns only tokens, and the planned `goalSetupCompleted` marker (BE-01: agreed, not available yet) will only drive the later "Set your personal calorie goal" reminder, never this guard: it is false for users who skipped, so they would be sent back to onboarding at every start.
 - Android device check (2026-12-16, Expo Go): registration opens the onboarding entry, killing and reopening the app keeps it, "Continue to the app" opens Home and doesn't come back after a restart, logout and login open Home, and two token refreshes during onboarding kept the user in onboarding. iOS is pending QA.
 - Known limits: after an Android reinstall, on another phone, or when the registration response is lost, the offer doesn't come back. On iOS a reinstall may keep the SecureStore session and flag. The goal can still be edited in Profile.
 
@@ -255,7 +346,8 @@ The backend uses the account's stored time zone to decide which calendar day a m
 **Sync** (`features/auth/session/time-zone-sync.ts`):
 
 - Runs when the session opens (login, registration, restored session) and when the app returns to the foreground while signed in. `AuthProvider` starts a sync session for each signed-in session and stops it when the session ends. There are no timers.
-- Sends `PUT /auth/timezone` only if the device's zone differs from the one accepted in this session. The `UTC` fallback is never sent, so it can't overwrite a correct zone. A device that is really on `UTC` is sent normally.
+- **Required change (M-28, not done yet):** the code still sends `PUT /auth/timezone`, which no longer exists since backend `e0ccb33`; the new path is `PUT /users/me/timezone`, with the same parameter and answer. On a new backend the old call should get a 404. The app then treats the zone as rejected for that session and shows nothing: registration still saves the zone, but later changes are lost, so meals can land on the wrong day. Change the path together with upgrading the running backend, because each version knows only one of the two.
+- Sends the request only if the device's zone differs from the one accepted in this session. The `UTC` fallback is never sent, so it can't overwrite a correct zone. A device that is really on `UTC` is sent normally.
 - One request at a time: calls for the same zone share it, and a call for a newer zone waits for it first.
 - Errors: a 4xx other than 401, 408 or 429 marks that zone as rejected for the session, so it isn't sent again until the device reports another zone. Network errors, timeouts, 5xx, 401, 408 and 429 are retried at the next trigger. An expired token goes through the normal refresh in `apiRequest`.
 - All state belongs to one object per session, so a late answer from a previous session can't count for the next one. Logout discards it.
@@ -329,7 +421,7 @@ Source: the Foodlog Figma UI kit. Every token in `tokens.js` is tagged [C] confi
 
 This decision is deliberately not a monorepo. Sharing between apps that don't exist yet would cost more than it saves. To keep a later extraction cheap:
 
-- Request functions and DTO types in `features/*/api` and `shared/api` must not import React Native. They use only `fetch`, `FormData` and TypeScript, so they can move into a shared package unchanged.
+- Request functions and DTO types in `features/*/api` and `shared/api` must not import React Native. They use only `fetch` and TypeScript, so they can move into a shared package unchanged. The Cloudinary upload (M-16 (a)) will be the exception, because it uses `expo-file-system`.
 - Business rules stay on the backend, so the two clients have no logic to keep in sync.
 - Design tokens live in one plain JS file that a Tailwind config on the web can also read.
 - Query hooks use `@tanstack/react-query`, which also works in Next.js. The auth mutation hooks depend on the mobile session (`useAuth`) too, so they aren't portable as they are.
