@@ -140,7 +140,7 @@ On iOS and Android the global `fetch` is Expo's (`expo/fetch`), not React Native
 
 ### Photo upload
 
-Backend contract `e0ccb33`, read from code (unchanged since `137c737`). **Not tested on a phone yet:** M-16 (a) proves it. The endpoints and fields are in IMPLEMENTATION-PLAN.md, "Meals".
+Backend contract `ab596c5`, read from code (unchanged since `137c737`). **Not tested on a phone yet:** M-16 (a) proves it. The endpoints and fields are in IMPLEMENTATION-PLAN.md, "Meals".
 
 1. `POST /photos/upload-signatures` (our API, through `apiRequest`) returns the Cloudinary account and two signed parameter sets.
 2. Each photo goes straight to Cloudinary.
@@ -235,7 +235,7 @@ The AI creates the name during the analysis, and the user can change it with `PU
 | Plate screen, header of the scan flow | `SelectableCard`, `AppHeader` with `onClosePress`                                                           | None                                                                                                                        |
 | Email on the Profile screen (M-24)    | The existing profile query and the target query from M-12                                                   | From `GET /users/me`, use only `email`. Edits already update the other two queries, and a second cached copy could disagree |
 | Upload errors                         | `ApiError`, `getErrorMessage`                                                                               | None                                                                                                                        |
-| Set a goal after skipping (M-11)      | The onboarding steps, `useSubmitOnboarding`                                                                 | What happens after saving becomes configurable                                                                              |
+| Set a goal after skipping (M-11)      | The onboarding steps, `useSubmitOnboarding`                                                                 | What happens after saving becomes configurable. Add `isDefault` to the `NutritionProfile` type                              |
 
 Response bodies aren't validated at runtime. Feature API modules declare TypeScript types that mirror the backend DTOs. If a response turns out to be unreliable, add a Zod schema in that feature's `api/` file.
 
@@ -262,7 +262,7 @@ Built in `src/features/auth`, following the Figma email-first flow: Welcome → 
 
 The forms use React Hook Form with the Zod schemas in `lib/validation.ts`. The password rule is the same regular expression as the backend's `StrongPasswordValidator`. Login and registration both store the returned access token through `signIn`, and the route guard then opens the app.
 
-### Backend contract (read from `foodlog-backend` `origin/develop` `e0ccb33`, 2026-12-23)
+### Backend contract (read from `foodlog-backend` `origin/develop` `ab596c5`, 2026-12-24)
 
 - `POST /auth/register` `{ email, password, confirmPassword, timezone }` → 201 `{ accessToken, refreshToken }`. `confirmPassword` is required; Figma has one password field, so the app sends the same value in both. `timezone` is required (see "Time zone"). 409 when the email is taken. Registration also creates a default nutrition profile and a recommended target (see IMPLEMENTATION-PLAN.md).
 - `POST /auth/login` `{ email, password }` → 200 `{ accessToken, refreshToken }`, 401 for wrong credentials. The password is also checked against the strength rule, so a weak password gets a 400 (the app shows the same "Incorrect password" text).
@@ -272,7 +272,7 @@ The forms use React Hook Form with the Zod schemas in `lib/validation.ts`. The p
 - `POST /auth/logout` also reads only the cookie. It revokes the refresh token and always clears the cookie (204, also without a cookie; 401/404 for an invalid token). An issued access token stays valid until it expires.
 - `PUT /users/me/timezone?timezone=` changes the stored time zone. It needs the access token, has no body and answers 200 with an empty body. Until `137c737` the path was `PUT /auth/timezone`, and **the app still calls that old path; M-28 changes it** (see "Time zone").
 - `POST /auth/logout-all` and `DELETE /users/me/delete-account` (204, before `e0ccb33` under `/auth`) exist, but the app doesn't use them yet. Account deletion is planned (M-23).
-- `GET /users/me` returns `{ email, userNutritionProfile, nutritionTarget }`. The app doesn't use it yet; M-24 will take the email from it.
+- `GET /users/me` returns `{ email, userNutritionProfile, nutritionTarget }`. The app doesn't use it yet; M-24 will take the email from it. The profile also contains `isDefault` (see "Onboarding state" in this file and IMPLEMENTATION-PLAN.md).
 
 ### Session
 
@@ -297,7 +297,7 @@ The forms use React Hook Form with the Zod schemas in `lib/validation.ts`. The p
 
 - Steps 3 and 4 (M-08) show one full-width selectable card per option, as a radio group, with Continue pinned to the bottom (`FormScreenLayout` `footer`, 16 above the safe area). The options and their Figma titles and descriptions live in `features/profile/lib/options.ts`, because Edit goal (M-22) uses them too; "Highly active" stores `VERY_ACTIVE` (Figma's "Highly activeely active" is a typo, DS-05). **Illustrations:** each card shows its Figma bitmap (the `image 3` layer inside the `Imagen/activity` / `Imagen/calorie target` instances), exported at 1x into `assets/illustrations/` and listed per option in `options.ts`. `OptionCards` puts it in a 62×79 slot, centered and not clipped, left of the text; `SelectableCard` with `mediaPosition="start"` then uses Figma's 12 left padding and 11 to the text (text at 85). The same picture in both states; it is decorative for screen readers. Only 1x files exist so far: adding `name@2x.png` / `name@3x.png` next to them sharpens them on dense screens without code changes.
 - Android device check of saving (M-09, 2026-12-18, by the developer, local backend): the success path passed. After all four steps, Continue finished onboarding and opened Scan Food. `GET /nutrition-profile` returned all six answers as entered (`2000-01-01`, `FEMALE`, 199, 60, `VERY_ACTIVE`, `GAIN_WEIGHT`), and `GET /nutrition-target` returned recalculated `RECOMMENDED` values (3081 kcal, 424 g carbs, 154 g protein, 86 g fat; `MIFFLIN_ST_JEOR`, `BASIC`). **Not yet checked on a device** (only covered by the screen tests): the failure message with retry and "Skip for now", a backend field error going back to its step, taps and Back while saving, and Back after finishing. iOS is pending QA.
-- Android device check of steps 3 and 4 (2026-12-17, by the developer): the activity level and weight goal screens with the Figma look show all 7 illustrations correctly and the layout looks right. The new look of steps 1 and 2 and iOS are still to check.
+- Android device check of steps 3 and 4 (2026-12-17, by the developer): the activity level and weight goal screens with the Figma look show all 7 illustrations correctly and the layout looks right. Steps 1 and 2 in their new look were checked the same day. iOS is still to check.
 - Android device check (2026-12-16, Expo Go): steps 1 and 2 open from "Start setup (dev)"; date entry with the forward focus move, validation, sex selection, weight and height work; Back and Continue keep every answer, also after returning to the entry. iOS is pending QA.
 - Figma comparison (2026-12-17, design row on the "Design and prototype" page: `551:1608`, `561:1909`, `589:2203` and its filled copy, `610:2522`, `684:1454`, `688:1558`, `688:1619`; read from the rendered canvas in view-only mode because the Figma MCP call limit was reached). The code follows them for texts, colors, sizes and spacing; see "Onboarding visual spec" below. Known differences: the height placeholder ("170" instead of Figma's "60", which is below the backend minimum); the sex cards are equal (Figma: 165 and 162 wide); Figma colors step 1's typed date #2F3232 but step 2's typed values #171717, and the app uses #171717 for both. The "Prototype for Mobile" copies of these frames (`1358:*`, `1369:*`) are older: the same illustration on every card and other goal texts.
 
@@ -319,7 +319,7 @@ The forms use React Hook Form with the Zod schemas in `lib/validation.ts`. The p
 - `AuthProvider` also holds `needsOnboarding`, "the set-up offer after registration is still open", and `finishOnboarding()`. It keeps the flag in the same state value as `status`, so the guards switch in one render and Scan Food never flashes before the offer.
 - The flag is stored on the device next to the access token (SecureStore key `foodlog.onboardingPending`, see `session-store.ts`). Every sign-in writes it **before** the token: registration "yes", login "no", so a leftover flag never sends an existing user into onboarding. A token refresh doesn't touch it. `finishOnboarding()`, logout, a rejected refresh and (later) account deletion remove it.
 - At startup the flag is read only together with a token; a flag without a token is removed. A failure reading it counts as "no onboarding", so storage problems never lock the user out of the app.
-- Finishing or skipping sends no request. The backend has no onboarding state: registration creates a default profile and returns only tokens, and the planned `goalSetupCompleted` marker (BE-01: agreed, not available yet) will only drive the later "Set your personal calorie goal" reminder, never this guard: it is false for users who skipped, so they would be sent back to onboarding at every start.
+- Finishing or skipping sends no request. The backend has no onboarding state: registration creates a default profile and returns only tokens, and the profile's `isDefault` field (BE-01, in the backend since `ab596c5`; the app doesn't read it yet) will only drive the later "Set your personal calorie goal" reminder, never this guard: it stays `true` for users who skipped, so they would be sent back to onboarding at every start.
 - Android device check (2026-12-16, Expo Go): registration opens the onboarding entry, killing and reopening the app keeps it, "Continue to the app" opens Home and doesn't come back after a restart, logout and login open Home, and two token refreshes during onboarding kept the user in onboarding. iOS is pending QA.
 - Known limits: after an Android reinstall, on another phone, or when the registration response is lost, the offer doesn't come back. On iOS a reinstall may keep the SecureStore session and flag. The goal can still be edited in Profile.
 
