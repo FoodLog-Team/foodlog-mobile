@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 
 import { ApiError } from "@/shared/api/errors";
+import { NUTRITION_TARGET_QUERY_KEY } from "@/shared/api/query-keys";
 
 import { getNutritionProfile, updateNutritionProfile } from "../../api/profile-api";
 import type { NutritionProfile } from "../../api/types";
@@ -28,9 +29,6 @@ const PROFILE: NutritionProfile = {
   activityLevel: "MODERATELY_ACTIVE",
   weightGoal: "LOSE_WEIGHT",
 };
-
-/** A target query as M-12 will cache it; its key starts with "nutrition-target". */
-const TARGET_KEY = ["nutrition-target", "current"];
 
 function setup() {
   // No retries, so failures show at once; no garbage-collection timers, so Jest exits cleanly.
@@ -72,7 +70,7 @@ describe("useUpdateNutritionProfileMutation", () => {
     mockedUpdate.mockResolvedValue(updated);
     const { queryClient, wrapper } = setup();
     queryClient.setQueryData(nutritionProfileKeys.all, PROFILE);
-    queryClient.setQueryData(TARGET_KEY, { kcal: 2400 });
+    queryClient.setQueryData(NUTRITION_TARGET_QUERY_KEY, { kcal: 2400 });
     const invalidateSpy = jest.spyOn(queryClient, "invalidateQueries");
 
     const { result } = await renderHook(() => useUpdateNutritionProfileMutation(), { wrapper });
@@ -83,9 +81,8 @@ describe("useUpdateNutritionProfileMutation", () => {
     expect(mockedUpdate).toHaveBeenCalledWith({ weight: 77.25 });
     expect(queryClient.getQueryData(nutritionProfileKeys.all)).toEqual(updated);
     expect(invalidateSpy).toHaveBeenCalledTimes(1);
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["nutrition-target"] });
-    // The prefix matches every target query, whatever M-12 adds after "nutrition-target".
-    expect(queryClient.getQueryState(TARGET_KEY)?.isInvalidated).toBe(true);
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: NUTRITION_TARGET_QUERY_KEY });
+    expect(queryClient.getQueryState(NUTRITION_TARGET_QUERY_KEY)?.isInvalidated).toBe(true);
   });
 
   it("doesn't touch the profile query's own state beyond the new data", async () => {
@@ -111,7 +108,7 @@ describe("useUpdateNutritionProfileMutation", () => {
     mockedUpdate.mockRejectedValue(failure);
     const { queryClient, wrapper } = setup();
     queryClient.setQueryData(nutritionProfileKeys.all, PROFILE);
-    queryClient.setQueryData(TARGET_KEY, { kcal: 2400 });
+    queryClient.setQueryData(NUTRITION_TARGET_QUERY_KEY, { kcal: 2400 });
     const invalidateSpy = jest.spyOn(queryClient, "invalidateQueries");
 
     const { result } = await renderHook(() => useUpdateNutritionProfileMutation(), { wrapper });
@@ -121,7 +118,7 @@ describe("useUpdateNutritionProfileMutation", () => {
 
     expect(queryClient.getQueryData(nutritionProfileKeys.all)).toEqual(PROFILE);
     expect(invalidateSpy).not.toHaveBeenCalled();
-    expect(queryClient.getQueryState(TARGET_KEY)?.isInvalidated).toBe(false);
+    expect(queryClient.getQueryState(NUTRITION_TARGET_QUERY_KEY)?.isInvalidated).toBe(false);
     await waitFor(() => expect(result.current.error).toBe(failure));
   });
 });

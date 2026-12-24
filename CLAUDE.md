@@ -18,15 +18,16 @@ Expo SDK 58 is the baseline. Don't upgrade or downgrade it as a side effect of a
 src/
   app/              Routes only (Expo Router). Thin: compose feature screens, no logic.
   features/<name>/  Built: app-shell (root navigator, route guards, drawer), auth, onboarding,
-                    profile (data layer, validation and options; no screen yet), dev (UI kit).
-                    Planned: nutrition-goals, dashboard, meal-analysis, meals, history.
+                    profile (data layer, validation and options; no screen yet), nutrition-goals
+                    (data layer; no screen yet), dev (UI kit).
+                    Planned: dashboard, meal-analysis, meals, history.
                     Created when the feature is built.
     api/            Request functions + response types for this domain's endpoints
     hooks/          TanStack Query hooks (useXQuery / useXMutation) and other hooks
     components/     UI used only by this feature
     screens/        Screen components rendered by src/app routes
   shared/           Code used by 2+ features. Must not import from features or app (ESLint-enforced).
-    api/            HTTP client, ApiError, QueryClient defaults
+    api/            HTTP client, ApiError, QueryClient defaults, query keys used by 2+ features
     config/         Public env config (EXPO_PUBLIC_*), support contact
     providers/      App-wide providers
     storage/        Secure token storage
@@ -76,7 +77,7 @@ A task plan names what it reuses, and gives a reason for each new shared compone
 ## State management
 
 - Server data (profile, goals, meals, dashboard, history) lives in TanStack Query only. Don't copy it into React state or a store.
-- Query keys: arrays starting with the domain, e.g. `["meals", "list", date]`. Define them next to the hooks.
+- Query keys: arrays starting with the domain, e.g. `["meals", "list", date]`. Define them next to the hooks. A key that two features use goes into `src/shared/api/query-keys.ts`.
 - After a mutation, invalidate the affected queries (e.g. saving a meal invalidates meals, dashboard and history).
 - UI state stays local (`useState`). Shared client state (auth session) uses React context in its feature. Add Zustand only when context becomes a real problem, and document why.
 - Forms: React Hook Form + Zod through `zodResolver`. Follow the auth screens (`features/auth/screens`, schemas in `features/auth/lib/validation.ts`).
