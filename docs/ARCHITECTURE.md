@@ -21,13 +21,13 @@ src/
     dev/                   UI kit gallery (development only)
     onboarding/            "Set up or skip" offer and the four steps after registration
     profile/               User nutrition profile (age, sex, weight, activity…): data layer, validation and options; no screen yet
-    nutrition-goals/       Planned: daily calorie and macro targets
+    nutrition-goals/       Daily calorie and macro target: data layer only, no screen yet
     dashboard/             Planned: today's totals compared to targets
     meal-analysis/         Planned: photo selection, upload to Cloudinary, AI recognition, scan results
     meals/                 Planned: editing ingredients, deleting meals
     history/               Planned: past days and meals
   shared/
-    api/                   HTTP client, ApiError, QueryClient
+    api/                   HTTP client, ApiError, QueryClient, query keys used by several features
     config/                Public env config, support contact
     providers/             App-wide providers
     storage/               Secure token storage
@@ -35,7 +35,7 @@ src/
     ui/                    Reusable presentational components
 ```
 
-Feature folders are created when the feature is implemented, not in advance. Only `app-shell`, `auth`, `dev`, `onboarding` and `profile` exist so far.
+Feature folders are created when the feature is implemented, not in advance. Only `app-shell`, `auth`, `dev`, `onboarding`, `profile` and `nutrition-goals` exist so far.
 
 ### Feature module responsibilities
 
@@ -46,7 +46,7 @@ Feature folders are created when the feature is implemented, not in advance. Onl
 | `auth`            | Login/register screens, the session context (is the user signed in?), storing and refreshing tokens, sign-out        | shared                 |
 | `onboarding`      | The offer after registration and the four steps, saving all answers with one request                                 | auth, profile          |
 | `profile`         | Reading and updating the nutrition profile (the backend creates it at registration)                                  | auth                   |
-| `nutrition-goals` | Calculated recommendations, choosing a target mode, custom targets                                                   | profile                |
+| `nutrition-goals` | Calculated recommendations, choosing a target mode, custom targets                                                   | shared                 |
 | `dashboard`       | Today's calories and macros against the target                                                                       | nutrition-goals, meals |
 | `meal-analysis`   | Picking or taking photos, uploading them to Cloudinary, creating the meal, tracking the analysis, showing the result | auth                   |
 | `meals`           | Editing the ingredients of a meal and deleting it                                                                    | meal-analysis          |
@@ -69,7 +69,7 @@ A feature adds other folders when it needs them. `auth` also has `session/` (pro
 - `src/app` → `features` → `shared`. Never the other way around.
 - `src/shared` must not import from `features` or `app`. ESLint enforces this (`no-restricted-imports` in `eslint.config.js`).
 - A feature may use another feature's public hooks, e.g. the dashboard reads meals through `meals/hooks`. It must not reach into another feature's components or API internals.
-- Code moves to `shared/` only when a second feature needs it.
+- Code moves to `shared/` only when a second feature needs it. This includes query keys: `NUTRITION_TARGET_QUERY_KEY` is in `src/shared/api/query-keys.ts`, because `nutrition-goals` reads and saves the target and `profile` invalidates it. Neither feature imports the other for that.
 
 ## Routing
 
@@ -390,6 +390,7 @@ QueryClient defaults (`src/shared/api/query-client.ts`):
 - Data stays fresh for 30 seconds.
 - Queries retry up to twice, and only for network errors, timeouts and 5xx responses.
 - Mutations never retry: saving or deleting a meal must not run twice silently.
+- A mutation that writes its response to the cache cancels running queries for that key first (`cancelQueries`, then `setQueryData`). Otherwise the late answer of an older GET could replace the saved value. `nutrition-goals` does this for the target; the profile update (M-05) doesn't yet.
 - Queries refetch when the app returns to the foreground (`AppState` → `focusManager`).
 
 Online detection (`onlineManager`) isn't set up because it needs `expo-network`. Add it if offline behavior becomes a requirement.
