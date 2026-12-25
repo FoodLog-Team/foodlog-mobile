@@ -65,12 +65,12 @@ export function refreshAccessToken(): Promise<AccessTokenResponse> {
 }
 
 /**
- * PUT /auth/timezone?timezone=…: changes the account's time zone. No body. Needs the access
+ * PUT /users/me/timezone?timezone=…: changes the account's time zone. No body. Needs the access
  * token, so the client refreshes it on a 401. Answers 200 with an empty body; 400 for a zone
  * Java doesn't know.
  */
 export function updateTimeZone(timeZone: string): Promise<void> {
-  return apiRequest<void>("/auth/timezone", { method: "PUT", query: { timezone: timeZone } });
+  return apiRequest<void>("/users/me/timezone", { method: "PUT", query: { timezone: timeZone } });
 }
 
 /** POST /auth/logout. Revokes the refresh token and clears its cookie. */

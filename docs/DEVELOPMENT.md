@@ -11,8 +11,8 @@
   ```
 - **Expo Go** on your phone, in the version that supports SDK 58.
 - The **FoodLog backend** running locally (see `foodlog-backend/README.md`), for any work that calls the API. Since `137c737` it needs `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` in **its own** `.env`, and its code refuses to start without them. Scanning also needs its Groq and USDA keys. Never put any of these in the mobile app: it gets what it needs from the backend.
-  - **Before upgrading a running backend to `ab596c5` or newer:** existing migrations (V3, V5 and V7) were edited, so an older local database will very likely fail the migration check at startup. Recreating the database **deletes all its data**.
-  - The app and the running backend must match: since `e0ccb33` the time zone endpoint is `PUT /users/me/timezone`, and the app needs M-28 for it. Until then, time zone changes aren't saved on the new backend.
+  - **Upgrading a running backend to `ab596c5` or newer:** existing migrations (V3, V5 and V7) were edited, so an older local database will very likely fail the migration check at startup and must be recreated. In `foodlog-backend`, build first with `docker compose build app`, then run `docker compose down -v` and `docker compose up -d`. **`down -v` permanently deletes the local database with all its data.** Check what it would remove with `docker compose --dry-run down -v`. Log out in the app first.
+  - The app and the running backend must match: the app sends time zone changes to `PUT /users/me/timezone`, which exists since `e0ccb33`. On an older backend, registration works, but later time zone changes aren't saved.
 
 ## Installation
 

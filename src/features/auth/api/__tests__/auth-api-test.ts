@@ -69,7 +69,7 @@ describe("auth api", () => {
     await expect(updateTimeZone("Etc/GMT-3")).resolves.toBeUndefined();
 
     const { url, init } = lastCall();
-    expect(url).toBe(`${BASE_URL}/auth/timezone?timezone=Etc%2FGMT-3`);
+    expect(url).toBe(`${BASE_URL}/users/me/timezone?timezone=Etc%2FGMT-3`);
     expect(init.method).toBe("PUT");
     expect(init.body).toBeUndefined();
   });
