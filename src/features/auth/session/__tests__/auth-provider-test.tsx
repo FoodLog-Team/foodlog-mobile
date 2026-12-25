@@ -82,7 +82,7 @@ async function renderProvider() {
 /** The time zone sync's requests. */
 function timeZoneCalls() {
   return (fetchMock.mock.calls as [string, { headers: Record<string, string> }][]).filter(([url]) =>
-    url.includes("/auth/timezone"),
+    url.includes("/users/me/timezone"),
   );
 }
 
@@ -217,7 +217,7 @@ describe("AuthProvider onboarding state", () => {
   function expiredTokenBackend() {
     fetchMock.mockImplementation(async (url: string, init: { headers: Record<string, string> }) => {
       if (url.endsWith("/auth/refresh")) return json({ accessToken: "fresh" });
-      if (url.includes("/auth/timezone")) return new Response(null, { status: 200 });
+      if (url.includes("/users/me/timezone")) return new Response(null, { status: 200 });
       return init.headers.Authorization === "Bearer fresh"
         ? json({ ok: true })
         : new Response(null, { status: 401 });
@@ -426,7 +426,7 @@ describe("AuthProvider time zone sync", () => {
 
     await waitFor(() => expect(timeZoneCalls()).toHaveLength(1));
     const [url, init] = timeZoneCalls()[0]!;
-    expect(url).toBe(`${BASE_URL}/auth/timezone?timezone=Europe%2FAmsterdam`);
+    expect(url).toBe(`${BASE_URL}/users/me/timezone?timezone=Europe%2FAmsterdam`);
     expect(init.headers.Authorization).toBe("Bearer stored-token");
   });
 
@@ -445,7 +445,7 @@ describe("AuthProvider time zone sync", () => {
     await setAppState("active");
 
     await waitFor(() => expect(timeZoneCalls()).toHaveLength(2));
-    expect(timeZoneCalls()[1]![0]).toBe(`${BASE_URL}/auth/timezone?timezone=Australia%2FPerth`);
+    expect(timeZoneCalls()[1]![0]).toBe(`${BASE_URL}/users/me/timezone?timezone=Australia%2FPerth`);
   });
 
   it("keeps the user signed in when the sync fails and retries on the next foreground", async () => {
