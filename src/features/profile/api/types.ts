@@ -1,11 +1,11 @@
 /**
  * Nutrition profile request and response types, from foodlog-backend `dto/nutrition/profile/**`
  * (UserNutritionProfileResponseDto, UpdateUserNutritionProfileRequestDto) and the enums
- * `Sex`, `ActivityLevel`, `WeightGoal` (backend `a8f75c5`).
+ * `Sex`, `ActivityLevel`, `WeightGoal` (backend `ab596c5`).
  *
  * Registration creates a default profile, so every signed-in user has one. Its existence says
- * nothing about whether the user entered the values (see docs/IMPLEMENTATION-PLAN.md,
- * "Onboarding approach").
+ * nothing about whether the user entered the values: `isDefault` does (see
+ * docs/IMPLEMENTATION-PLAN.md, "Onboarding approach").
  */
 
 export const SEX_VALUES = ["MALE", "FEMALE"] as const;
@@ -34,10 +34,26 @@ export interface NutritionProfile {
   sex: Sex;
   activityLevel: ActivityLevel;
   weightGoal: WeightGoal;
+  /**
+   * `true` while the profile is still the automatic default from registration, `false` after the
+   * first successful `PATCH`. Decides which Profile design is shown, never the route guards.
+   */
+  isDefault: boolean;
 }
 
 /**
  * `PATCH /nutrition-profile`: every field is optional and omitted fields keep their values.
  * In RECOMMENDED target mode the backend recalculates the nutrition target after an update.
  */
-export type UpdateNutritionProfileRequest = Partial<Omit<NutritionProfile, "userId">>;
+export type UpdateNutritionProfileRequest = Partial<Omit<NutritionProfile, "userId" | "isDefault">>;
+
+/** All six fields, as onboarding and Set Goal send them. */
+export type NutritionProfileAnswers = Required<UpdateNutritionProfileRequest>;
+
+/**
+ * The part of `GET /users/me` the app uses (UserOverviewResponseDto). The answer also has the
+ * nutrition profile and target, but both have their own queries, which edits keep up to date.
+ */
+export interface CurrentUser {
+  email: string;
+}

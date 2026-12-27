@@ -1,17 +1,11 @@
 import { Controller } from "react-hook-form";
 import { View } from "react-native";
 
-import type { Sex } from "@/features/profile/api/types";
+import { SEX_OPTIONS } from "@/features/profile/lib/options";
 import { AppText } from "@/shared/ui/app-text";
 import { SelectableCard } from "@/shared/ui/selectable-card";
 
 import { useOnboardingForm } from "./onboarding-form-provider";
-
-/** In Figma's order: Female left, Male right. */
-const OPTIONS: readonly { value: Sex; label: string }[] = [
-  { value: "FEMALE", label: "Female" },
-  { value: "MALE", label: "Male" },
-];
 
 /**
  * Figma "Sex Field" in `551:1608`: the label "What is your sex?", 10 above two 48-tall cards
@@ -34,10 +28,10 @@ export function SexOptions({ error }: { error?: string }) {
             accessibilityLabelledBy="sex-label"
             className="flex-row gap-4"
           >
-            {OPTIONS.map((option) => (
+            {SEX_OPTIONS.map((option) => (
               <SelectableCard
                 key={option.value}
-                title={option.label}
+                title={option.title}
                 size="compact"
                 selected={field.value === option.value}
                 onPress={() => field.onChange(option.value)}

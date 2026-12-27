@@ -20,8 +20,8 @@ src/
     auth/                  Login, registration, session, token refresh, logout
     dev/                   UI kit gallery (development only)
     onboarding/            "Set up or skip" offer and the four steps after registration
-    profile/               User nutrition profile (age, sex, weight, activity…): data layer, validation and options; no screen yet
-    nutrition-goals/       Daily calorie and macro target: data layer only, no screen yet
+    profile/               Profile screen, user nutrition profile (age, sex, weight, activity…): data layer, validation and options
+    nutrition-goals/       Daily calorie and macro target: data layer and the "Daily calories" row on Profile
     dashboard/             Planned: today's totals compared to targets
     meal-analysis/         Planned: photo selection, upload to Cloudinary, AI recognition, scan results
     meals/                 Planned: editing ingredients, deleting meals
@@ -39,18 +39,18 @@ Feature folders are created when the feature is implemented, not in advance. Onl
 
 ### Feature module responsibilities
 
-| Feature           | Owns                                                                                                                 | Depends on             |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| `app-shell`       | The root navigator with its route guards, the drawer and its menu, placeholders for screens not built yet            | auth                   |
-| `dev`             | The `/ui-kit` gallery, including the session debug panel from `auth/dev`                                             | auth                   |
-| `auth`            | Login/register screens, the session context (is the user signed in?), storing and refreshing tokens, sign-out        | shared                 |
-| `onboarding`      | The offer after registration and the four steps, saving all answers with one request                                 | auth, profile          |
-| `profile`         | Reading and updating the nutrition profile (the backend creates it at registration)                                  | auth                   |
-| `nutrition-goals` | Calculated recommendations, choosing a target mode, custom targets                                                   | shared                 |
-| `dashboard`       | Today's calories and macros against the target                                                                       | nutrition-goals, meals |
-| `meal-analysis`   | Picking or taking photos, uploading them to Cloudinary, creating the meal, tracking the analysis, showing the result | auth                   |
-| `meals`           | Editing the ingredients of a meal and deleting it                                                                    | meal-analysis          |
-| `history`         | Listing past days and their meals                                                                                    | meals                  |
+| Feature           | Owns                                                                                                                      | Depends on             |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| `app-shell`       | The root navigator with its route guards, the drawer and its menu, placeholders for screens not built yet                 | auth                   |
+| `dev`             | The `/ui-kit` gallery, including the session debug panel from `auth/dev`                                                  | auth                   |
+| `auth`            | Login/register screens, the session context (is the user signed in?), storing and refreshing tokens, sign-out             | shared                 |
+| `onboarding`      | The offer after registration, and the four steps (also opened by Set Goal), saving all answers with one request           | auth, profile          |
+| `profile`         | The Profile screen, reading and updating the nutrition profile (the backend creates it at registration), the user's email | auth                   |
+| `nutrition-goals` | Calculated recommendations, choosing a target mode, custom targets                                                        | shared                 |
+| `dashboard`       | Today's calories and macros against the target                                                                            | nutrition-goals, meals |
+| `meal-analysis`   | Picking or taking photos, uploading them to Cloudinary, creating the meal, tracking the analysis, showing the result      | auth                   |
+| `meals`           | Editing the ingredients of a meal and deleting it                                                                         | meal-analysis          |
+| `history`         | Listing past days and their meals                                                                                         | meals                  |
 
 Inside a feature:
 
@@ -93,12 +93,15 @@ src/app/
     create-password.tsx
   (app)/                    Signed-in routes
     _layout.tsx             Stack
-    (drawer)/               Placeholder screens until their features are built
+    (drawer)/               Scan food and Food Diary are placeholders until their features are built
       _layout.tsx           Drawer
       index.tsx             Scan food (home)
       diary.tsx             Food Diary
-      profile.tsx           Profile, with the working "Log out" button
+      profile.tsx           Profile: saved data, or "Set Goal" for a default profile (M-24)
     log-out.tsx             "Log out?" confirmation, opened from Profile
+    set-goal/               The onboarding steps, opened with Set Goal on Profile (M-24)
+      _layout.tsx           Stack with its own form draft
+      basics.tsx, measurements.tsx, activity.tsx, weight-goal.tsx
     scan/…                  Planned: photo → plate size → result → edit (modal stack, back + close)
     meals/[id]…             Planned: meal details and editing
   (onboarding)/             Right after registration only (M-06)
@@ -235,7 +238,7 @@ The AI creates the name during the analysis, and the user can change it with `PU
 | Plate screen, header of the scan flow | `SelectableCard`, `AppHeader` with `onClosePress`                                                           | None                                                                                                                        |
 | Email on the Profile screen (M-24)    | The existing profile query and the target query from M-12                                                   | From `GET /users/me`, use only `email`. Edits already update the other two queries, and a second cached copy could disagree |
 | Upload errors                         | `ApiError`, `getErrorMessage`                                                                               | None                                                                                                                        |
-| Set a goal after skipping (M-11)      | The onboarding steps, `useSubmitOnboarding`                                                                 | What happens after saving becomes configurable. Add `isDefault` to the `NutritionProfile` type                              |
+| Set Goal card on Home (M-11)          | The `(app)/set-goal` routes and `isDefault` in the profile query (M-24)                                     | Where the flow returns after saving, if not to Profile                                                                      |
 
 Response bodies aren't validated at runtime. Feature API modules declare TypeScript types that mirror the backend DTOs. If a response turns out to be unreliable, add a Zod schema in that feature's `api/` file.
 
@@ -272,7 +275,7 @@ The forms use React Hook Form with the Zod schemas in `lib/validation.ts`. The p
 - `POST /auth/logout` also reads only the cookie. It revokes the refresh token and always clears the cookie (204, also without a cookie; 401/404 for an invalid token). An issued access token stays valid until it expires.
 - `PUT /users/me/timezone?timezone=` changes the stored time zone. It needs the access token, has no body and answers 200 with an empty body. Until `137c737` the path was `PUT /auth/timezone`; the app uses the new one since M-28 (see "Time zone").
 - `POST /auth/logout-all` and `DELETE /users/me/delete-account` (204, before `e0ccb33` under `/auth`) exist, but the app doesn't use them yet. Account deletion is planned (M-23).
-- `GET /users/me` returns `{ email, userNutritionProfile, nutritionTarget }`. The app doesn't use it yet; M-24 will take the email from it. The profile also contains `isDefault` (see "Onboarding state" in this file and IMPLEMENTATION-PLAN.md).
+- `GET /users/me` returns `{ email, userNutritionProfile, nutritionTarget }`. The app uses only `email` from it, on Profile (M-24). The profile also contains `isDefault` (see "Onboarding state" in this file and IMPLEMENTATION-PLAN.md).
 
 ### Session
 
@@ -283,13 +286,13 @@ The forms use React Hook Form with the Zod schemas in `lib/validation.ts`. The p
 
 ### Onboarding offer and steps (M-07 to M-10)
 
-- One React Hook Form draft for the whole wizard (`features/onboarding/components/onboarding-form-provider.tsx`), mounted by `(onboarding)/_layout.tsx` around its stack, so answers survive Back and Continue. It uses `nutritionProfileFormSchema` from `features/profile` (M-05); each step checks its own fields with that schema's field rules (`hooks/use-onboarding-step.ts`) and enables Continue only when they pass. The steps send nothing; step 4 saves all answers at once (below). Killing the app drops the draft on purpose.
+- One React Hook Form draft for the whole wizard (`features/onboarding/components/onboarding-form-provider.tsx`), mounted by the layout around the steps, so answers survive Back and Continue. The layout also tells the provider what differs between registration and Set Goal: the steps' addresses, what happens after saving, and whether the user can skip (`OnboardingFlow`). It uses `nutritionProfileFormSchema` from `features/profile` (M-05); each step checks its own fields with that schema's field rules (`hooks/use-onboarding-step.ts`) and enables Continue only when they pass. The steps send nothing; step 4 saves all answers at once (below). Killing the app drops the draft on purpose.
 - The four steps' order, routes, fields and the indicator's total live in `features/onboarding/lib/steps.ts`.
 - **Offer (M-10, `screens/onboarding-offer-screen.tsx`, Figma `1536:7155`).** The onboarding entry right after registration: "Your Profile Is Ready!", one line of explanation, "Set Goal" (opens step 1) and a text-only "Skip", which only calls `finishOnboarding()` and sends no request; a ref ignores a second tap. The texts are Figma's, confirmed by the developer on 2026-12-18. The plate picture is Figma's bitmap, exported at 3x (`assets/illustrations/plate_on_set_up_or_skip_screen.png`, 693×690) and shown at 231×230; it is decorative. Gaps were read from the rendered frame and are approximate.
   - **No back arrow, unlike Figma:** after registration there is nothing to go back to, so the screen has none and Android Back leaves the app, as on Welcome (`root-navigator-test` checks that nothing is left to go back to). What Figma's arrow should do is an open designer question.
 - Android device check of the offer (M-10, 2026-12-18, by the developer): passed. Registration opens the offer with no Scan Food flash and the screen matches Figma `1536:7155`; Set Goal opens step 1, Back from step 1 returns to the offer, and finishing all four steps opens Scan Food; Skip opens Scan Food and it stays after killing and reopening the app; Android Back on the offer closes the app instead of showing registration. iOS is pending QA.
 - The whole flow ships: the steps are no longer development-only (they were behind `Stack.Protected guard={__DEV__}` until M-10). Back on step 1 returns to the offer.
-- **Saving (M-09, `hooks/use-submit-onboarding.ts`).** Continue on step 4 sends exactly one `PATCH /nutrition-profile` with all six fields (`toUpdateRequest` from M-05), and only after it succeeds calls `finishOnboarding()`; the route guards then swap onboarding for Scan Food, so Back can't return. The backend recalculates the target in the same transaction; the app calls nothing else and computes nothing. The mutation hook stores the returned profile and invalidates the target queries.
+- **Saving (M-09, `hooks/use-submit-onboarding.ts`).** Continue on step 4 sends exactly one `PATCH /nutrition-profile` with all six fields (`toUpdateRequest` from M-05), and only after it succeeds calls the flow's `onFinish`. After registration that is `finishOnboarding()`; the route guards then swap onboarding for Scan Food, so Back can't return. After Set Goal it returns to Profile. The backend recalculates the target in the same transaction; the app calls nothing else and computes nothing. The mutation hook stores the returned profile and refetches the target without waiting for it.
   - One action at a time: a ref ignores further taps on Continue or Skip until a failure releases it. While saving, Continue shows a spinner and Back is blocked (header arrow, Android back, iOS swipe).
   - A 400 with field errors sets each message on its field (error type `server`) and goes back (`router.dismissTo`) to the first step that owns one, where it shows right away and keeps Continue disabled until the field changes (`useOnboardingStep` clears it).
   - Any other failure (5xx, network, timeout) keeps the user and every answer on step 4 with the message above Continue; Continue retries, and "Skip for now" finishes onboarding without a request. A 500 from an extreme profile (BE-03) saves nothing, because profile and target are updated in one transaction, so retrying the same answers is safe. These error texts and the Skip button aren't designed in Figma `[U]`.
@@ -314,14 +317,26 @@ The forms use React Hook Form with the Zod schemas in `lib/validation.ts`. The p
 | Selectable card          | Fill #F5F4EB, 1px #868D8D outline; selected fill #CDD5D5, outline #77A6AC; radius 8; padding 16; title H4 (Nunito SemiBold 18) #171717, description body #2F3232, 8 apart                                                              |
 | Primary button, disabled | Fill #77A6AC, text #CDD5D5 (also the kit's Button 394:1440)                                                                                                                                                                            |
 
+### Profile and Set Goal (M-24)
+
+- **Two designs, chosen by the backend's `isDefault`:** `false` shows the cards "Your goal" and "Personal information" (Figma `992:2312`); `true` shows "Set your personal calorie goal" with "Set Goal" and a picture instead (`1832:5844`), so default values never look like the user's own. Header, avatar, email and "Log out" are the same in both. While the profile loads or fails, neither design is shown; Log out still works.
+- **Data:** three independent queries: profile, email and target. A failed email or target affects only its own line. Loaded data stays visible when a refresh fails; "Daily calories" then shows the last value with a retry below it.
+- **Features stay independent:** `profile` doesn't import `nutrition-goals`. The route `(app)/(drawer)/profile.tsx` passes `DailyCalories` into `ProfileScreen`.
+- **Avatar:** the first letter of the email (`getProfileInitials`), confirmed by the designer. The app has no user name.
+- **Set Goal reuses the onboarding steps** under `(app)/set-goal`. The `(onboarding)` group can't be opened from Profile, because its guard is closed after onboarding, and reopening it would send the user back there after a restart. Set Goal never touches `needsOnboarding`. It starts empty, has no skip button, and Back on step 1 returns to Profile.
+- **Lost answers (Set Goal only).** The backend commits before it writes its answer, so a network error, a timeout, an unreadable answer or a 500 doesn't prove that nothing was saved (`isSaveUncertain`; only 400, 401 and 404 do). The app then loads the profile once, for at most 10 seconds (`useCheckProfileSaved`). If `isDefault` is `false` and all six values equal the sent ones (`isProfileSaved`), the save counts as done. Otherwise the user stays on step 4 with the answers, and Continue saves again. The check never repeats by itself.
+- **Known limit:** a timeout doesn't stop the request on the backend. If the user changes an answer after an uncertain save, a very late first request could overwrite the newer answers, because the profile has no version on the backend. Sending the same answers again is always safe. Registration has the same limit. The fix belongs in the backend: reject an outdated save.
+- **Not built yet:** the pencils on the cards (M-25, M-22) and "Delete Account" (M-23).
+- **Design source:** `992:2312` was read from Figma on 2026-12-26. For `1832:5844` the texts, sizes and gaps come from layout data of 2026-12-14, because the Figma MCP call limit was reached; its text colors aren't confirmed yet `[U]`.
+
 ### Onboarding state (M-06)
 
 - `AuthProvider` also holds `needsOnboarding`, "the set-up offer after registration is still open", and `finishOnboarding()`. It keeps the flag in the same state value as `status`, so the guards switch in one render and Scan Food never flashes before the offer.
 - The flag is stored on the device next to the access token (SecureStore key `foodlog.onboardingPending`, see `session-store.ts`). Every sign-in writes it **before** the token: registration "yes", login "no", so a leftover flag never sends an existing user into onboarding. A token refresh doesn't touch it. `finishOnboarding()`, logout, a rejected refresh and (later) account deletion remove it.
 - At startup the flag is read only together with a token; a flag without a token is removed. A failure reading it counts as "no onboarding", so storage problems never lock the user out of the app.
-- Finishing or skipping sends no request. The backend has no onboarding state: registration creates a default profile and returns only tokens, and the profile's `isDefault` field (BE-01, in the backend since `ab596c5`; the app doesn't read it yet) will only drive the later "Set your personal calorie goal" reminder, never this guard: it stays `true` for users who skipped, so they would be sent back to onboarding at every start.
+- Finishing or skipping sends no request. The backend has no onboarding state: registration creates a default profile and returns only tokens, and the profile's `isDefault` field (BE-01, in the backend since `ab596c5`) only decides which Profile design is shown and later the reminder on Home (M-11), never this guard: it stays `true` for users who skipped, so they would be sent back to onboarding at every start.
 - Android device check (2026-12-16, Expo Go): registration opens the onboarding entry, killing and reopening the app keeps it, "Continue to the app" opens Home and doesn't come back after a restart, logout and login open Home, and two token refreshes during onboarding kept the user in onboarding. iOS is pending QA.
-- Known limits: after an Android reinstall, on another phone, or when the registration response is lost, the offer doesn't come back. On iOS a reinstall may keep the SecureStore session and flag. The goal can still be edited in Profile.
+- Known limits: after an Android reinstall, on another phone, or when the registration response is lost, the offer doesn't come back. On iOS a reinstall may keep the SecureStore session and flag. While the profile is still the default, the user can set a goal with "Set Goal" on Profile (M-24); editing a saved goal isn't built yet (M-22).
 
 ### Refresh rules (`src/shared/api/client.ts`)
 
@@ -390,7 +405,7 @@ QueryClient defaults (`src/shared/api/query-client.ts`):
 - Data stays fresh for 30 seconds.
 - Queries retry up to twice, and only for network errors, timeouts and 5xx responses.
 - Mutations never retry: saving or deleting a meal must not run twice silently.
-- A mutation that writes its response to the cache cancels running queries for that key first (`cancelQueries`, then `setQueryData`). Otherwise the late answer of an older GET could replace the saved value. `nutrition-goals` does this for the target; the profile update (M-05) doesn't yet.
+- A mutation that writes its response to the cache cancels running queries for that key first (`cancelQueries`, then `setQueryData`). Otherwise the late answer of an older GET could replace the saved value. `nutrition-goals` does this for the target, `profile` for the profile and the target.
 - Queries refetch when the app returns to the foreground (`AppState` → `focusManager`).
 
 Online detection (`onlineManager`) isn't set up because it needs `expo-network`. Add it if offline behavior becomes a requirement.
@@ -415,7 +430,7 @@ Source: the Foodlog Figma UI kit. Every token in `tokens.js` is tagged [C] confi
 - **Pixel scale:** `metro.config.js` sets NativeWind's `inlineRem: 16` (the default is 14), so the Tailwind scale matches Figma pixels: `p-4` = 16, `h-11` = 44. Named sizes: `px-screen` (16), `h-control` / `min-h-control` (44), `min-h-input` (48, text inputs), `size-icon` (24), `rounded-control` (8), `rounded-media` (12).
 - **Typography:** Fredoka Bold (H1, logo), Nunito SemiBold (H2–H4) and Plus Jakarta Sans Medium/SemiBold (body, small, tab, button). They're loaded with `useFonts` in the root layout from per-weight `@expo-google-fonts/*` imports (`src/shared/theme/fonts.ts`). This works in Expo Go and bundles only the four weights used. Android ignores `fontWeight` for custom fonts, so each weight is its own family. Use `<AppText variant tone>`; it sets the family, size and line height together. `TextField` is the exception: on iOS its input uses `text-body-input` (body size, no line height), because iOS clips descenders in a `TextInput` whose line height is larger than the font's.
 - **Icons:** `src/shared/ui/icon.tsx` maps the Figma kit icon names to Iconoir glyphs (`iconoir-react-native` + `react-native-svg`). It's the only file that imports the icon library.
-- **Components** in `src/shared/ui`: `AppHeader` (logo + menu button, or back + optional close; the screen handles the safe area), `AppText`, `Button` (primary, secondary, ghost, danger; disabled and loading), `IconButton`, `TextField` (focus, filled, error, disabled, unit suffix, password toggle), `SelectableCard`, `PageIndicator`, `DrawerItem`, `Divider`, `Logo`, `Icon`, `LoadingView`, `EmptyView`, `ErrorView`. Feature-specific UI (calorie ring, macro bars, meal cards) is built with its screen.
+- **Components** in `src/shared/ui`: `AppHeader` (logo + menu button, or back + optional close; the screen handles the safe area), `AppText`, `Button` (primary, secondary, ghost, danger; disabled and loading), `IconButton`, `TextField` (focus, filled, error, disabled, unit suffix, password toggle), `SelectableCard`, `PageIndicator`, `DrawerItem`, `Divider`, `Logo`, `Icon`, `InfoRow`, `LoadingView`, `EmptyView`, `ErrorView`, `InlineError` (a failed part of a screen). Feature-specific UI (calorie ring, macro bars, meal cards) is built with its screen.
 - **UI kit gallery:** in development, sign in, open the drawer menu and tap "Open UI kit (dev)" (route `/ui-kit`) to compare every component and state with the Figma kit on a device.
 
 ## Code sharing with the future web app

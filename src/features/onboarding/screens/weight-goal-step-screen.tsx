@@ -17,11 +17,11 @@ const TITLE = "Choose your goal to set your daily calorie target.";
 /**
  * Onboarding step 4, the last one, Figma `688:1558` (nothing selected) and `688:1619` (one
  * selected): three weight goals, Continue pinned to the bottom. Continue saves all answers and
- * finishes onboarding (M-09, `useSubmitOnboarding`). While it runs, Back is blocked (header
+ * finishes the flow (M-09, `useSubmitOnboarding`). While it runs, Back is blocked (header
  * arrow, Android back, iOS swipe), so the user can't leave a half-finished save.
  *
  * Figma has no error state for this screen [U]: a failed save shows the message above Continue,
- * Continue retries, and "Skip for now" finishes without saving.
+ * Continue retries, and after registration "Skip for now" finishes without saving.
  */
 export function WeightGoalStepScreen() {
   const router = useRouter();
@@ -65,7 +65,7 @@ export function WeightGoalStepScreen() {
               loading={busy}
               onPress={() => void submit()}
             />
-            {errorMessage ? (
+            {errorMessage && skip ? (
               <Button
                 label="Skip for now"
                 variant="ghost"

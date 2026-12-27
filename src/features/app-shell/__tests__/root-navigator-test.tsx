@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Text } from "react-native";
 
 import AuthLayout from "@/app/(auth)/_layout";
+import SetGoalLayout from "@/app/(app)/set-goal/_layout";
 import OnboardingLayout from "@/app/(onboarding)/_layout";
 import {
   AuthContext,
@@ -71,6 +72,8 @@ const routes = {
   "(app)/(drawer)/_layout": () => <Slot />,
   "(app)/(drawer)/index": screenStub("Home screen"),
   "(app)/log-out": screenStub("Log out screen"),
+  "(app)/set-goal/_layout": SetGoalLayout,
+  "(app)/set-goal/basics": screenStub("Set goal screen"),
   "(dev)/ui-kit": screenStub("UI kit"),
 };
 
@@ -116,6 +119,44 @@ describe("RootNavigator guards", () => {
     await renderRouter(routes, { initialUrl: "/log-out" });
 
     expect(screen.queryByText("Log out screen")).not.toBeOnTheScreen();
+    expect(screen.getByText("Welcome screen")).toBeOnTheScreen();
+  });
+});
+
+describe("Set Goal (M-24)", () => {
+  it("opens inside the signed-in app", async () => {
+    await renderRouter(routes, { initialUrl: "/" });
+    await act(() => setSession(SIGNED_IN));
+
+    await act(() => router.push("/set-goal/basics"));
+
+    expect(screen.getByText("Set goal screen")).toBeOnTheScreen();
+  });
+
+  it("can't be opened while signed out", async () => {
+    await renderRouter(routes, { initialUrl: "/set-goal/basics" });
+
+    expect(rendered).not.toContain("Set goal screen");
+    expect(screen.getByText("Welcome screen")).toBeOnTheScreen();
+  });
+
+  it("can't be opened during registration's onboarding", async () => {
+    await renderRouter(routes, { initialUrl: "/" });
+    await act(() => setSession(ONBOARDING));
+
+    await act(() => router.push("/set-goal/basics"));
+
+    expect(rendered).not.toContain("Set goal screen");
+    expect(screen.getByText("Onboarding screen")).toBeOnTheScreen();
+  });
+
+  it("opens Welcome when the session ends inside it", async () => {
+    await renderRouter(routes, { initialUrl: "/" });
+    await act(() => setSession(SIGNED_IN));
+    await act(() => router.push("/set-goal/basics"));
+
+    await act(() => setSession(SIGNED_OUT));
+
     expect(screen.getByText("Welcome screen")).toBeOnTheScreen();
   });
 });

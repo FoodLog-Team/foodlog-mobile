@@ -1,6 +1,8 @@
 import { Stack } from "expo-router";
 
+import { useAuth } from "@/features/auth/hooks/use-auth";
 import { OnboardingFormProvider } from "@/features/onboarding/components/onboarding-form-provider";
+import { REGISTRATION_STEP_HREFS } from "@/features/onboarding/lib/steps";
 import { useThemeColors } from "@/shared/theme/theme";
 
 /**
@@ -14,9 +16,14 @@ import { useThemeColors } from "@/shared/theme/theme";
  */
 export default function OnboardingLayout() {
   const colors = useThemeColors();
+  const { finishOnboarding } = useAuth();
 
   return (
-    <OnboardingFormProvider>
+    <OnboardingFormProvider
+      hrefs={REGISTRATION_STEP_HREFS}
+      onFinish={finishOnboarding}
+      onSkip={finishOnboarding}
+    >
       <Stack
         screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}
       >

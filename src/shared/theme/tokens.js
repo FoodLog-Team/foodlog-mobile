@@ -71,11 +71,11 @@ const themes = {
     contentSecondary: primitives.gray60,
     /** Placeholders and disabled text [C]. */
     contentMuted: primitives.gray30,
-    /** Default 1px outline of selectable cards [C]. */
+    /** Default 1px outline of selectable cards and secondary buttons [C]. */
     line: primitives.gray30,
     /** 1px outline of an empty or focused input, Figma Input Default and Focus [C]. */
     lineInput: primitives.gray60,
-    /** Outline of filled inputs and secondary buttons [I]. */
+    /** Outline of filled inputs [I]. */
     lineStrong: primitives.gray100,
     /** Divider line [I: looks lighter than outlines in the drawer]. */
     divider: primitives.gray10,
@@ -91,7 +91,7 @@ const themes = {
     onPrimaryDisabled: renderedPrimitives.gray5,
     /** Active drawer item, active radio and tab [C]. */
     accent: primitives.primary80,
-    /** Selectable card fill [C]. */
+    /** Fill of cards and secondary buttons [C]. */
     card: renderedPrimitives.grayCard,
     /** Selected card fill and pressed secondary button fill: the kit renders #CDD5D5 [C]. */
     selected: renderedPrimitives.gray5,
