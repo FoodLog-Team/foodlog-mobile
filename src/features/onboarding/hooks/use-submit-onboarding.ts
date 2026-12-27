@@ -1,13 +1,16 @@
 import { useRouter } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 
-import { useAuth } from "@/features/auth/hooks/use-auth";
-import { useUpdateNutritionProfileMutation } from "@/features/profile/hooks/use-nutrition-profile";
+import {
+  useCheckProfileSaved,
+  useUpdateNutritionProfileMutation,
+} from "@/features/profile/hooks/use-nutrition-profile";
+import { isSaveUncertain } from "@/features/profile/lib/save-result";
 import { toUpdateRequest } from "@/features/profile/lib/validation";
 import { ApiError, getErrorMessage } from "@/shared/api/errors";
 
-import { useOnboardingForm } from "../components/onboarding-form-provider";
-import { ONBOARDING_STEPS, STEP_FIELDS, STEP_HREFS, type OnboardingStep } from "../lib/steps";
+import { useOnboardingFlow, useOnboardingForm } from "../components/onboarding-form-provider";
+import { ONBOARDING_STEPS, STEP_FIELDS, type OnboardingStep } from "../lib/steps";
 
 type ProfileField = (typeof STEP_FIELDS)[OnboardingStep][number];
 
@@ -15,13 +18,13 @@ type ProfileField = (typeof STEP_FIELDS)[OnboardingStep][number];
 export const SERVER_ERROR_TYPE = "server";
 
 export interface SubmitOnboarding {
-  /** Sends all six answers in one `PATCH /nutrition-profile`, then finishes onboarding. */
+  /** Sends all six answers in one `PATCH /nutrition-profile`, then finishes the flow. */
   submit: () => Promise<void>;
-  /** Finishes onboarding without sending anything. */
-  skip: () => Promise<void>;
+  /** Leaves the flow without sending anything. Only when the flow can be skipped. */
+  skip?: () => Promise<void>;
   /** A submit or skip is running: the screen shows the spinner and blocks Back. */
   busy: boolean;
-  /** Why the last submit failed, shown on step 4 with a retry and Skip. */
+  /** Why the last submit failed, shown on step 4 with a retry. */
   errorMessage?: string;
 }
 
@@ -38,22 +41,26 @@ function isProfileField(name: string): name is ProfileField {
 
 /**
  * Saves the onboarding answers (M-09). Continue on the last step calls `submit`: one `PATCH` with
- * all six fields, and only after it succeeds `finishOnboarding()`, so the route guard swaps
- * onboarding for Scan Food. The backend recalculates the target itself; nothing else is called.
+ * all six fields, and only after it succeeds the flow's `onFinish`: after registration the route
+ * guard then swaps onboarding for Scan Food, after Set Goal Profile opens again. The backend
+ * recalculates the target itself.
  *
  * - One action at a time: a ref ignores a second tap on Continue or Skip before the re-render.
  * - A 400 with field errors puts each message on its field (type `server`) and goes back to the
  *   first step that owns one; the answers stay. Any other failure keeps the user on step 4 with
- *   `errorMessage`, a retry (Continue again) and Skip. A 500 from an extreme profile (BE-03)
+ *   `errorMessage`, a retry and, if the flow has one, Skip. A 500 from an extreme profile (BE-03)
  *   saves nothing, because the backend updates profile and target in one transaction, so a retry
  *   with the same answers is safe.
- * - `skip` sends no request: it only ends onboarding.
+ * - With `verifyLostSave`, a failure that may still have saved the profile (e.g. a timeout) is
+ *   checked once before it is shown. If the backend has the same answers, the save counts as done.
+ * - `skip` sends no request: it only ends the flow.
  */
 export function useSubmitOnboarding(): SubmitOnboarding {
   const router = useRouter();
-  const { finishOnboarding } = useAuth();
+  const { hrefs, onFinish, onSkip, verifyLostSave } = useOnboardingFlow();
   const { handleSubmit, setError } = useOnboardingForm();
   const { mutateAsync } = useUpdateNutritionProfileMutation();
+  const checkProfileSaved = useCheckProfileSaved();
   const busyRef = useRef(false);
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string>();
@@ -67,7 +74,7 @@ export function useSubmitOnboarding(): SubmitOnboarding {
     return true;
   };
 
-  // Only failures release the lock. After a success the guard unmounts the onboarding screens.
+  // Only failures release the lock. After a success the flow closes and unmounts.
   const release = () => {
     busyRef.current = false;
     setBusy(false);
@@ -91,9 +98,9 @@ export function useSubmitOnboarding(): SubmitOnboarding {
         });
       }
       setErrorMessage(undefined);
-      router.dismissTo(STEP_HREFS[step]);
+      router.dismissTo(hrefs[step]);
     },
-    [router, setError],
+    [hrefs, router, setError],
   );
 
   const submit = async () => {
@@ -103,32 +110,39 @@ export function useSubmitOnboarding(): SubmitOnboarding {
     setErrorMessage(undefined);
     await handleSubmit(
       async (values) => {
+        const answers = toUpdateRequest(values);
         try {
-          await mutateAsync(toUpdateRequest(values));
+          await mutateAsync(answers);
         } catch (error) {
-          release();
-          showFailure(error);
-          return;
+          const saved =
+            verifyLostSave && isSaveUncertain(error) && (await checkProfileSaved(answers));
+          if (!saved) {
+            release();
+            showFailure(error);
+            return;
+          }
         }
-        await finishOnboarding();
+        await onFinish();
       },
       (errors) => {
         // The steps validate as the user goes, so this only guards against a stale draft.
         release();
         const step = firstStepWith(Object.keys(errors));
         if (step) {
-          router.dismissTo(STEP_HREFS[step]);
+          router.dismissTo(hrefs[step]);
         }
       },
     )();
   };
 
-  const skip = async () => {
-    if (!begin()) {
-      return;
-    }
-    await finishOnboarding();
-  };
+  const skip =
+    onSkip &&
+    (async () => {
+      if (!begin()) {
+        return;
+      }
+      await onSkip();
+    });
 
   return { submit, skip, busy, errorMessage };
 }

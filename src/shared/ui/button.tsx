@@ -35,10 +35,11 @@ const variantStyles: Record<ButtonVariant, VariantStyle> = {
     textDisabled: "onPrimaryDisabled",
   },
   secondary: {
-    container: "border border-line-strong",
+    // Figma kit instance on Profile, 992:2344: #F5F4EB fill, #868D8D outline, #2F3232 text [C].
+    container: "border border-line bg-card",
     pressedOverlay: "bg-selected",
     disabled: "border border-line",
-    text: "content",
+    text: "contentBody",
     textPressed: "content",
     textDisabled: "contentMuted",
   },

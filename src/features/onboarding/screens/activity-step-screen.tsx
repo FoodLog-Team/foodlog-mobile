@@ -4,9 +4,10 @@ import { ACTIVITY_LEVEL_OPTIONS } from "@/features/profile/lib/options";
 import { Button } from "@/shared/ui/button";
 import { FormScreenLayout } from "@/shared/ui/form-screen-layout";
 
+import { useOnboardingFlow } from "../components/onboarding-form-provider";
 import { OptionCards } from "../components/option-cards";
 import { useOnboardingStep } from "../hooks/use-onboarding-step";
-import { nextStep, ONBOARDING_STEP_COUNT, STEP_HREFS, stepIndex } from "../lib/steps";
+import { nextStep, ONBOARDING_STEP_COUNT, stepIndex } from "../lib/steps";
 
 const TITLE = "What's your activity level?";
 
@@ -16,12 +17,13 @@ const TITLE = "What's your activity level?";
  */
 export function ActivityStepScreen() {
   const router = useRouter();
+  const { hrefs } = useOnboardingFlow();
   const { valid, serverErrors } = useOnboardingStep("activity");
 
   const onContinue = () => {
     const next = nextStep("activity");
     if (next) {
-      router.push(STEP_HREFS[next]);
+      router.push(hrefs[next]);
     }
   };
 

@@ -6,8 +6,8 @@ The mobile app for FoodLog: track calories and macronutrients with AI food recog
 
 The app is in MVP development.
 
-- **Built:** registration and login with email and password, a session that is restored on restart, token refresh (checked on Android; iOS is still open), logout, the onboarding after registration (set up a profile or skip), and the drawer navigation. The requests and hooks for the nutrition target exist too, but no screen uses them yet.
-- **Placeholders:** Scan food, Food Diary and Profile open from the menu but have no feature content yet. Profile already has the "Log out" button.
+- **Built:** registration and login with email and password, a session that is restored on restart, token refresh (checked on Android; iOS is still open), logout, the onboarding after registration (set up a profile or skip), the drawer navigation, and the Profile screen with "Set Goal" for users who skipped the setup.
+- **Placeholders:** Scan food and Food Diary open from the menu but have no feature content yet.
 - **Next:** meal scanning: photos go straight to Cloudinary, and the backend runs the AI recognition.
 
 The roadmap and the open questions are in [docs/IMPLEMENTATION-PLAN.md](docs/IMPLEMENTATION-PLAN.md).

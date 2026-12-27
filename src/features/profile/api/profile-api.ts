@@ -2,9 +2,15 @@ import { apiRequest } from "@/shared/api/client";
 
 import type { NutritionProfile, UpdateNutritionProfileRequest } from "./types";
 
-/** GET /nutrition-profile: the signed-in user's profile (always exists after registration). */
-export function getNutritionProfile(signal?: AbortSignal): Promise<NutritionProfile> {
-  return apiRequest<NutritionProfile>("/nutrition-profile", { signal });
+/**
+ * GET /nutrition-profile: the signed-in user's profile (always exists after registration).
+ * `timeoutMs` replaces the client's default timeout.
+ */
+export function getNutritionProfile(
+  signal?: AbortSignal,
+  timeoutMs?: number,
+): Promise<NutritionProfile> {
+  return apiRequest<NutritionProfile>("/nutrition-profile", { signal, timeoutMs });
 }
 
 /**

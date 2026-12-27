@@ -14,6 +14,7 @@ const PROFILE: NutritionProfile = {
   sex: "MALE",
   activityLevel: "MODERATELY_ACTIVE",
   weightGoal: "LOSE_WEIGHT",
+  isDefault: false,
 };
 
 let fetchMock: jest.Mock;

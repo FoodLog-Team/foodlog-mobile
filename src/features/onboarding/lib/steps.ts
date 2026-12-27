@@ -1,3 +1,5 @@
+import type { Href } from "expo-router";
+
 import type { NutritionProfileFormInput } from "@/features/profile/lib/validation";
 
 /**
@@ -22,13 +24,23 @@ export function stepIndex(step: OnboardingStep): number {
   return ONBOARDING_STEPS.indexOf(step);
 }
 
-/** Each step's route in the `(onboarding)` group. */
-export const STEP_HREFS = {
+export type StepHrefs = Readonly<Record<OnboardingStep, Href>>;
+
+/** The steps right after registration, in the `(onboarding)` group. */
+export const REGISTRATION_STEP_HREFS: StepHrefs = {
   basics: "/basics",
   measurements: "/measurements",
   activity: "/activity",
   "weight-goal": "/weight-goal",
-} as const satisfies Record<OnboardingStep, string>;
+};
+
+/** The same steps opened with Set Goal on Profile, in `(app)/set-goal`. */
+export const SET_GOAL_STEP_HREFS: StepHrefs = {
+  basics: "/set-goal/basics",
+  measurements: "/set-goal/measurements",
+  activity: "/set-goal/activity",
+  "weight-goal": "/set-goal/weight-goal",
+};
 
 /** The step after `step`, or `null` after the last one. */
 export function nextStep(step: OnboardingStep): OnboardingStep | null {

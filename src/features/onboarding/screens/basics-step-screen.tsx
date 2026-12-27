@@ -6,7 +6,7 @@ import { Button } from "@/shared/ui/button";
 import { FormScreenLayout } from "@/shared/ui/form-screen-layout";
 
 import { BirthDateInput } from "../components/birth-date-input";
-import { useOnboardingForm } from "../components/onboarding-form-provider";
+import { useOnboardingFlow, useOnboardingForm } from "../components/onboarding-form-provider";
 import { SexOptions } from "../components/sex-options";
 import { useOnboardingStep } from "../hooks/use-onboarding-step";
 import { ONBOARDING_STEP_COUNT, stepIndex } from "../lib/steps";
@@ -17,6 +17,7 @@ import { ONBOARDING_STEP_COUNT, stepIndex } from "../lib/steps";
  */
 export function BasicsStepScreen() {
   const router = useRouter();
+  const { hrefs } = useOnboardingFlow();
   const { control } = useOnboardingForm();
   const { valid, errors, serverErrors } = useOnboardingStep("basics");
   const date = useWatch({ control, name: "dateOfBirth" });
@@ -40,7 +41,7 @@ export function BasicsStepScreen() {
       <Button
         label="Continue"
         disabled={!valid}
-        onPress={() => router.push("/measurements")}
+        onPress={() => router.push(hrefs.measurements)}
         className="mt-2"
       />
     </FormScreenLayout>

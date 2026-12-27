@@ -4,7 +4,7 @@ import {
   ACTIVITY_LEVEL_VALUES,
   SEX_VALUES,
   WEIGHT_GOAL_VALUES,
-  type UpdateNutritionProfileRequest,
+  type NutritionProfileAnswers,
 } from "../api/types";
 
 /**
@@ -223,9 +223,7 @@ export type NutritionProfileFormInput = z.input<typeof nutritionProfileFormSchem
 export type NutritionProfileFormValues = z.output<typeof nutritionProfileFormSchema>;
 
 /** The validated answers as one `PATCH /nutrition-profile` body with all six fields. */
-export function toUpdateRequest(
-  values: NutritionProfileFormValues,
-): Required<UpdateNutritionProfileRequest> {
+export function toUpdateRequest(values: NutritionProfileFormValues): NutritionProfileAnswers {
   return {
     dateOfBirth: values.dateOfBirth,
     sex: values.sex,

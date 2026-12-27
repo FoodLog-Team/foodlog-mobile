@@ -1,6 +1,6 @@
 import type { ImageSourcePropType } from "react-native";
 
-import type { ActivityLevel, WeightGoal } from "../api/types";
+import type { ActivityLevel, Sex, WeightGoal } from "../api/types";
 
 /**
  * The choices for the profile's activity level and weight goal, used by onboarding steps 3 and 4
@@ -26,6 +26,12 @@ export interface ProfileOption<TValue extends string> {
   description: string;
   illustration: OptionIllustration;
 }
+
+/** In Figma's order: Female left, Male right (`551:1608`). */
+export const SEX_OPTIONS: readonly { value: Sex; title: string }[] = [
+  { value: "FEMALE", title: "Female" },
+  { value: "MALE", title: "Male" },
+];
 
 export const ACTIVITY_LEVEL_OPTIONS: readonly ProfileOption<ActivityLevel>[] = [
   {
@@ -102,3 +108,11 @@ export const WEIGHT_GOAL_OPTIONS: readonly ProfileOption<WeightGoal>[] = [
     },
   },
 ];
+
+/** The text shown for a stored value, e.g. "Highly active" for `VERY_ACTIVE`. */
+export function getOptionTitle<TValue extends string>(
+  options: readonly { value: TValue; title: string }[],
+  value: TValue,
+): string {
+  return options.find((option) => option.value === value)?.title ?? value;
+}

@@ -6,9 +6,9 @@ import { Button } from "@/shared/ui/button";
 import { FormScreenLayout } from "@/shared/ui/form-screen-layout";
 import { TextField } from "@/shared/ui/text-field";
 
-import { useOnboardingForm } from "../components/onboarding-form-provider";
+import { useOnboardingFlow, useOnboardingForm } from "../components/onboarding-form-provider";
 import { useOnboardingStep } from "../hooks/use-onboarding-step";
-import { nextStep, ONBOARDING_STEP_COUNT, STEP_HREFS, stepIndex } from "../lib/steps";
+import { nextStep, ONBOARDING_STEP_COUNT, stepIndex } from "../lib/steps";
 
 /**
  * Onboarding step 2, Figma `589:2203` ("Your current measurements"): two 48-tall fields and
@@ -17,13 +17,14 @@ import { nextStep, ONBOARDING_STEP_COUNT, STEP_HREFS, stepIndex } from "../lib/s
  */
 export function MeasurementsStepScreen() {
   const router = useRouter();
+  const { hrefs } = useOnboardingFlow();
   const { control } = useOnboardingForm();
   const { valid, errors, serverErrors } = useOnboardingStep("measurements");
 
   const onContinue = () => {
     const next = nextStep("measurements");
     if (next) {
-      router.push(STEP_HREFS[next]);
+      router.push(hrefs[next]);
     }
   };
 
