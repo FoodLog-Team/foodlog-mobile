@@ -1,7 +1,7 @@
 import { useRef, type ComponentRef } from "react";
 import { TextInput, View } from "react-native";
 
-import { AppText } from "@/shared/ui/app-text";
+import { AppText, type TextVariant } from "@/shared/ui/app-text";
 import { TextField } from "@/shared/ui/text-field";
 
 import type { BirthDateParts } from "../lib/validation";
@@ -18,6 +18,8 @@ const PARTS = [
 
 interface BirthDateInputProps {
   label: string;
+  /** Defaults to `body`, as in onboarding. */
+  labelVariant?: TextVariant;
   value: BirthDateParts;
   onChange: (value: BirthDateParts) => void;
   /** Called with the field the user leaves. */
@@ -32,7 +34,14 @@ interface BirthDateInputProps {
  * move back yet). Only digits are kept. The value stays three strings; the M-05 rules turn them
  * into `YYYY-MM-DD`.
  */
-export function BirthDateInput({ label, value, onChange, onBlur, error }: BirthDateInputProps) {
+export function BirthDateInput({
+  label,
+  labelVariant = "body",
+  value,
+  onChange,
+  onBlur,
+  error,
+}: BirthDateInputProps) {
   const refs = {
     day: useRef<InputRef>(null),
     month: useRef<InputRef>(null),
@@ -41,7 +50,7 @@ export function BirthDateInput({ label, value, onChange, onBlur, error }: BirthD
 
   return (
     <View className="gap-2">
-      <AppText variant="body" tone="contentBody">
+      <AppText variant={labelVariant} tone="contentBody">
         {label}
       </AppText>
       <View className="flex-row gap-[9px]">

@@ -540,7 +540,7 @@ describe("saving the answers (M-09)", () => {
 
   it("sends 05 / 12 / 2000, typed from left to right, as 5 December", async () => {
     expectedRequests = 1;
-    pendingResponse();
+    const respond = pendingResponse();
     await fillAllSteps();
     for (let step = 4; step > 1; step--) {
       await fireEvent.press(screen.getByRole("button", { name: "Back" }));
@@ -556,6 +556,8 @@ describe("saving the answers (M-09)", () => {
     await fireEvent.press(continueButton());
 
     expect(requestAt(0).body).toMatchObject({ dateOfBirth: "2000-12-05" });
+    respond(jsonResponse(SAVED_PROFILE));
+    await waitFor(() => expect(auth.finishOnboarding).toHaveBeenCalledTimes(1));
   });
 
   it("ignores more taps and Back while saving", async () => {

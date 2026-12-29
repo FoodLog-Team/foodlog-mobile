@@ -18,7 +18,7 @@ Expo SDK 58 is the baseline. Don't upgrade or downgrade it as a side effect of a
 src/
   app/              Routes only (Expo Router). Thin: compose feature screens, no logic.
   features/<name>/  Built: app-shell (root navigator, route guards, drawer), auth, onboarding,
-                    profile (Profile screen, data layer, validation and options), nutrition-goals
+                    profile (Profile, personal information, data layer, validation), nutrition-goals
                     (data layer, the calories row on Profile), dev (UI kit).
                     Planned: dashboard, meal-analysis, meals, history.
                     Created when the feature is built.

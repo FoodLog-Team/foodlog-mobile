@@ -57,6 +57,22 @@ describe("SelectableCard look", () => {
     expect(classesOf("Female")).toContain("min-h-input");
   });
 
+  // Figma 1036:2965, the sex options in Personal information.
+  it("is 44 tall with button text as a control, and only the fill shows the selection", async () => {
+    const { rerender } = await render(
+      <SelectableCard title="Female" size="control" selected={false} />,
+    );
+    expect(classesOf("Female")).toEqual(
+      expect.arrayContaining(["min-h-control", "bg-card", "border-line"]),
+    );
+    expect(screen.getByText("Female").props.className).toContain("text-button");
+    expect(screen.getByText("Female").props.className).toContain("text-content-body");
+
+    await rerender(<SelectableCard title="Female" size="control" selected />);
+    expect(classesOf("Female")).toEqual(expect.arrayContaining(["bg-selected", "border-line"]));
+    expect(classesOf("Female")).not.toContain("border-selected-line");
+  });
+
   it("shows the title as H4 and the description as body text on full-width cards", async () => {
     await render(
       <SelectableCard title="Lose Weight" description="Reduce your weight." selected={false} />,
