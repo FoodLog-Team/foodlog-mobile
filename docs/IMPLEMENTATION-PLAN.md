@@ -196,12 +196,11 @@ Found by reading the code, checked again at `e0ccb33`; the later commits up to `
 
 - **DS-02:** where the second photo is added, the choice between camera and gallery, and the uploading, analyzing and error states. No frames were found. Until then the app uses `LoadingView` and `ErrorView`.
 - **Scan Results** shows macros as "122/121 g". What is the second number?
-- **Birth date order:** onboarding uses MM/DD/YYYY, but one Personal information frame shows 14 / 12 / 2000. The app keeps MM/DD/YYYY.
 - **Edit goal** has an older "Your goal" frame (`992:2433`) next to the version with Personalized and Custom tabs. The app will follow the tabs.
 - **The back arrow on the "set up or skip" offer** (`1536:7155`): the app omits it, because there is nothing to go back to after registration. What should it do?
 - **Pictures still missing (DS-01):** @2x/@3x of the M-08 characters.
 
-Decided: the menu loses "Need help?" (M-27), and the Language switch stays out of the MVP.
+Decided: the menu loses "Need help?" (M-27), and the Language switch stays out of the MVP. The birth date is entered as DD/MM/YYYY in the whole app (team decision, 2026-12-28); the onboarding frames in Figma still show MM/DD/YYYY.
 
 ## Pending device checks
 

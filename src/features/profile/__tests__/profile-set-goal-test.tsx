@@ -300,6 +300,8 @@ describe("Set Goal", () => {
 
   it("starts empty and returns to Profile with Back on step 1, without a request", async () => {
     await openSetGoal();
+    const date = screen.getAllByLabelText(/^Birth date,/);
+    expect(date.map((field) => field.props.placeholder)).toEqual(["DD", "MM", "YYYY"]);
     expect(screen.getByLabelText("Birth date, year")).toHaveDisplayValue("");
     const before = requests.length;
 
