@@ -2,7 +2,7 @@ import {
   ArrowLeft,
   Calendar,
   Check,
-  EditPencil,
+  Edit,
   Eye,
   EyeClosed,
   Gym,
@@ -20,9 +20,9 @@ import { layout } from "@/shared/theme/tokens";
 import { useThemeColors } from "@/shared/theme/theme";
 
 /**
- * Icons from the Figma kit (Icon 442:1498, 24×24). The designer's moodboard points to
- * Iconoir, so the kit icons map to their closest Iconoir glyphs [I: not compared
- * glyph by glyph]. Apple, Google and Language icons are left out: social login and
+ * Icons from the Figma kit (Icon 442:1498, 24×24), which are Iconoir glyphs. Compared with
+ * Figma's own paths [C]: arrow-left, edit, gym, menu, stat-down and stat-up. The others map to
+ * the closest glyph [I]. Apple, Google and Language icons are left out: social login and
  * language switching are out of the MVP scope.
  *
  * This file is the only place that imports the icon library, so the source can be
@@ -34,7 +34,7 @@ const icons = {
   check: Check,
   close: Xmark,
   diary: JournalPage,
-  edit: EditPencil,
+  edit: Edit,
   email: Mail,
   eye: Eye,
   "eye-closed": EyeClosed,

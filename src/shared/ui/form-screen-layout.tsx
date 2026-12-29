@@ -19,6 +19,8 @@ interface FormScreenLayoutProps {
   onBackPress?: () => void;
   /** Step indicator under the back arrow (onboarding steps). */
   progress?: FormScreenProgress;
+  /** Edit screens have no logo: the title follows 24 below the back arrow (Figma `1036:2950`). */
+  showLogo?: boolean;
   title?: string;
   children: ReactNode;
   /**
@@ -34,11 +36,12 @@ interface FormScreenLayoutProps {
  * indicator, centered logo and title, then the form. Vertical spacing is measured from the Figma
  * frames [I]. Logo at y=108 in both. With a step indicator (onboarding, `551:1608`, `589:2203`)
  * the indicator sits at y=68, the title 48 below the logo's top and the fields 24 below the title;
- * the auth screens keep their own measured gaps (44 and 28).
+ * the auth screens keep their own measured gaps (44 and 28). Without the logo both gaps are 24.
  */
 export function FormScreenLayout({
   onBackPress,
   progress,
+  showLogo = true,
   title,
   children,
   footer,
@@ -64,19 +67,19 @@ export function FormScreenLayout({
             />
             <Logo className="mt-8 self-center" />
           </>
-        ) : (
+        ) : showLogo ? (
           <Logo className="mt-12 self-center" />
-        )}
+        ) : null}
         {title ? (
           <AppText
             variant="h2"
             accessibilityRole="header"
-            className={`${progress ? "mt-12" : "mt-11"} text-center`}
+            className={`${progress ? "mt-12" : showLogo ? "mt-11" : "mt-6"} text-center`}
           >
             {title}
           </AppText>
         ) : null}
-        <View className={`${progress ? "mt-6" : "mt-7"} gap-4`}>{children}</View>
+        <View className={`${progress || !showLogo ? "mt-6" : "mt-7"} gap-4`}>{children}</View>
         {footer ? <View className="mt-auto pt-8">{footer}</View> : null}
       </ScrollView>
     </SafeAreaView>

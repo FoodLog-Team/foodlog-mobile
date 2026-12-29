@@ -4,11 +4,7 @@ import { useCallback } from "react";
 import { NUTRITION_TARGET_QUERY_KEY } from "@/shared/api/query-keys";
 
 import { getNutritionProfile, updateNutritionProfile } from "../api/profile-api";
-import type {
-  NutritionProfile,
-  NutritionProfileAnswers,
-  UpdateNutritionProfileRequest,
-} from "../api/types";
+import type { NutritionProfile, UpdateNutritionProfileRequest } from "../api/types";
 import { isProfileSaved } from "../lib/save-result";
 
 export const nutritionProfileKeys = {
@@ -54,13 +50,13 @@ export function useUpdateNutritionProfileMutation() {
 
 /**
  * For a save whose result is uncertain (`isSaveUncertain`): loads the profile once and resolves
- * `true` when the backend has exactly the sent answers. Resolves `false` when it doesn't or when
- * the check fails too; saving the same answers again is safe.
+ * `true` when the backend has exactly the sent values. Resolves `false` when it doesn't or when
+ * the check fails too; saving the same values again is safe.
  */
 export function useCheckProfileSaved() {
   const queryClient = useQueryClient();
   return useCallback(
-    async (sent: NutritionProfileAnswers): Promise<boolean> => {
+    async (sent: UpdateNutritionProfileRequest): Promise<boolean> => {
       // A GET from before the save would be reused otherwise.
       await queryClient.cancelQueries({ queryKey: nutritionProfileKeys.all });
       try {

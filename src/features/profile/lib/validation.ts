@@ -4,6 +4,7 @@ import {
   ACTIVITY_LEVEL_VALUES,
   SEX_VALUES,
   WEIGHT_GOAL_VALUES,
+  type NutritionProfile,
   type NutritionProfileAnswers,
 } from "../api/types";
 
@@ -205,7 +206,7 @@ export const sexSchema = z.enum(SEX_VALUES, { error: CHOOSE_OPTION_MESSAGE });
 export const activityLevelSchema = z.enum(ACTIVITY_LEVEL_VALUES, { error: CHOOSE_OPTION_MESSAGE });
 export const weightGoalSchema = z.enum(WEIGHT_GOAL_VALUES, { error: CHOOSE_OPTION_MESSAGE });
 
-/** All six answers, as collected by onboarding (M-07 to M-09) and Edit personal information. */
+/** All six answers, as collected by onboarding (M-07 to M-09) and Set Goal (M-24). */
 export function createNutritionProfileFormSchema(getToday: () => CalendarDate = localToday) {
   return z.object({
     dateOfBirth: createBirthDateSchema(getToday),
@@ -231,5 +232,50 @@ export function toUpdateRequest(values: NutritionProfileFormValues): NutritionPr
     weight: values.weight,
     activityLevel: values.activityLevel,
     weightGoal: values.weightGoal,
+  };
+}
+
+/** The four answers of "Personal information" (M-25), with the same rules. */
+export const personalInfoFormSchema = nutritionProfileFormSchema.pick({
+  dateOfBirth: true,
+  sex: true,
+  height: true,
+  weight: true,
+});
+
+/** What the user typed, as text. */
+export type PersonalInfoFormInput = z.input<typeof personalInfoFormSchema>;
+/** The converted values, in the form the backend sends and accepts. */
+export type PersonalInfo = z.output<typeof personalInfoFormSchema>;
+
+export function toPersonalInfo(profile: NutritionProfile): PersonalInfo {
+  const { dateOfBirth, sex, height, weight } = profile;
+  return { dateOfBirth, sex, height, weight };
+}
+
+/** Fills the form. The date is split as text, never through a `Date`, so no time zone shifts it. */
+export function toPersonalInfoFormInput(info: PersonalInfo): PersonalInfoFormInput {
+  const [year = "", month = "", day = ""] = info.dateOfBirth.split("-");
+  return {
+    dateOfBirth: { year, month, day },
+    sex: info.sex,
+    height: String(info.height),
+    weight: String(info.weight),
+  };
+}
+
+/**
+ * The fields of `after` that differ from `before`, compared as converted values, so "070.5" isn't a
+ * change of 70.5. A field missing in `before` counts as changed. Unchanged fields are absent.
+ */
+export function getChangedFields(
+  before: Partial<PersonalInfo>,
+  after: PersonalInfo,
+): Partial<PersonalInfo> {
+  return {
+    ...(before.dateOfBirth !== after.dateOfBirth && { dateOfBirth: after.dateOfBirth }),
+    ...(before.sex !== after.sex && { sex: after.sex }),
+    ...(before.height !== after.height && { height: after.height }),
+    ...(before.weight !== after.weight && { weight: after.weight }),
   };
 }

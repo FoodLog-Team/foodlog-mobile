@@ -67,8 +67,8 @@ const dayField = () => screen.getByLabelText("Birth date, day");
 const yearField = () => screen.getByLabelText("Birth date, year");
 
 async function typeBirthDate(parts: { month: string; day: string; year: string }) {
-  await fireEvent.changeText(monthField(), parts.month);
   await fireEvent.changeText(dayField(), parts.day);
+  await fireEvent.changeText(monthField(), parts.month);
   await fireEvent.changeText(yearField(), parts.year);
 }
 
@@ -188,6 +188,14 @@ describe("step 1: date of birth and sex", () => {
     ]);
   });
 
+  it("asks for the date as DD / MM / YYYY", async () => {
+    await openBasics();
+
+    const fields = screen.getAllByLabelText(/^Birth date,/);
+    expect(fields.map((field) => field.props.placeholder)).toEqual(["DD", "MM", "YYYY"]);
+    expect(fields).toEqual([dayField(), monthField(), yearField()]);
+  });
+
   it("keeps Continue disabled until the date is valid and a sex is chosen", async () => {
     await openBasics();
     expect(continueButton()).toBeDisabled();
@@ -255,13 +263,13 @@ describe("step 1: date of birth and sex", () => {
     const focus = jest.spyOn(TextInput.prototype, "focus");
     await openBasics();
 
-    await fireEvent.changeText(monthField(), "0a7");
-    expect(monthField()).toHaveDisplayValue("07");
+    await fireEvent.changeText(dayField(), "1a5");
+    expect(dayField()).toHaveDisplayValue("15");
     expect(focus.mock.contexts.at(-1)).toMatchObject({
-      props: expect.objectContaining({ accessibilityLabel: "Birth date, day" }),
+      props: expect.objectContaining({ accessibilityLabel: "Birth date, month" }),
     });
 
-    await fireEvent.changeText(dayField(), "15");
+    await fireEvent.changeText(monthField(), "07");
     expect(focus.mock.contexts.at(-1)).toMatchObject({
       props: expect.objectContaining({ accessibilityLabel: "Birth date, year" }),
     });
@@ -528,6 +536,28 @@ describe("saving the answers (M-09)", () => {
 
     await waitFor(() => expect(auth.finishOnboarding).toHaveBeenCalledTimes(1));
     expect(queryClient.getQueryData(["nutrition-profile"])).toEqual(SAVED_PROFILE);
+  });
+
+  it("sends 05 / 12 / 2000, typed from left to right, as 5 December", async () => {
+    expectedRequests = 1;
+    const respond = pendingResponse();
+    await fillAllSteps();
+    for (let step = 4; step > 1; step--) {
+      await fireEvent.press(screen.getByRole("button", { name: "Back" }));
+    }
+    const [first, second, third] = screen.getAllByLabelText(/^Birth date,/);
+    await fireEvent.changeText(first!, "05");
+    await fireEvent.changeText(second!, "12");
+    await fireEvent.changeText(third!, "2000");
+    for (let step = 1; step < 4; step++) {
+      await fireEvent.press(continueButton());
+    }
+
+    await fireEvent.press(continueButton());
+
+    expect(requestAt(0).body).toMatchObject({ dateOfBirth: "2000-12-05" });
+    respond(jsonResponse(SAVED_PROFILE));
+    await waitFor(() => expect(auth.finishOnboarding).toHaveBeenCalledTimes(1));
   });
 
   it("ignores more taps and Back while saving", async () => {

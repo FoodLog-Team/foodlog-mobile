@@ -72,4 +72,24 @@ describe("isProfileSaved", () => {
     const { height: _height, ...incomplete } = profileFromJson();
     expect(isProfileSaved(answersFor(), incomplete as NutritionProfile)).toBe(false);
   });
+
+  it.each([
+    ["dateOfBirth", { dateOfBirth: "1995-03-09" }, { dateOfBirth: "1995-09-03" }],
+    ["sex", { sex: "FEMALE" }, { sex: "MALE" }],
+    ["weight", { weight: 70.5 }, { weight: 70.51 }],
+    ["height", { height: 176 }, { height: 177 }],
+  ] as const)("compares only %s when only that was sent", (_field, same, other) => {
+    const different: NutritionProfile = {
+      userId: 7,
+      dateOfBirth: "1980-01-31",
+      sex: "MALE",
+      weight: 99,
+      height: 199,
+      activityLevel: "SEDENTARY",
+      weightGoal: "GAIN_WEIGHT",
+      isDefault: false,
+    };
+    expect(isProfileSaved(same, { ...different, ...same })).toBe(true);
+    expect(isProfileSaved(same, { ...profileFromJson(), ...other })).toBe(false);
+  });
 });

@@ -3,7 +3,7 @@ import { Platform, TextInput, View, type TextInputProps } from "react-native";
 
 import { useThemeColors, type ThemeColorName } from "@/shared/theme/theme";
 
-import { AppText } from "./app-text";
+import { AppText, type TextVariant } from "./app-text";
 import { Icon, type IconName } from "./icon";
 import { IconButton } from "./icon-button";
 
@@ -30,6 +30,8 @@ const iconColors: Record<FieldState, ThemeColorName> = {
 
 export interface TextFieldProps extends Omit<TextInputProps, "style" | "editable"> {
   label?: string;
+  /** Defaults to `body`, as in onboarding. Personal information uses `h4`. */
+  labelVariant?: TextVariant;
   /** Hint under the field, e.g. the password rules. Replaced by `error` when set. */
   helperText?: string;
   /** Error message. Its presence switches the field to the error state. */
@@ -52,6 +54,7 @@ export interface TextFieldProps extends Omit<TextInputProps, "style" | "editable
  */
 export function TextField({
   label,
+  labelVariant = "body",
   helperText,
   error,
   leadingIcon,
@@ -93,7 +96,7 @@ export function TextField({
     <View className={["w-full gap-2", className].filter(Boolean).join(" ")}>
       {label ? (
         // Onboarding fields (551:1608, 589:2203): body text in Gray 80, 8 above the field [C].
-        <AppText variant="body" tone="contentBody">
+        <AppText variant={labelVariant} tone="contentBody">
           {label}
         </AppText>
       ) : null}

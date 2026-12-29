@@ -1,13 +1,13 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { useWatch } from "react-hook-form";
+import { Controller, useWatch } from "react-hook-form";
 
+import { BirthDateInput } from "@/features/profile/components/birth-date-input";
+import { SexOptions } from "@/features/profile/components/sex-options";
 import { Button } from "@/shared/ui/button";
 import { FormScreenLayout } from "@/shared/ui/form-screen-layout";
 
-import { BirthDateInput } from "../components/birth-date-input";
 import { useOnboardingFlow, useOnboardingForm } from "../components/onboarding-form-provider";
-import { SexOptions } from "../components/sex-options";
 import { useOnboardingStep } from "../hooks/use-onboarding-step";
 import { ONBOARDING_STEP_COUNT, stepIndex } from "../lib/steps";
 
@@ -36,8 +36,36 @@ export function BasicsStepScreen() {
       progress={{ index: stepIndex("basics"), count: ONBOARDING_STEP_COUNT }}
       onBackPress={() => router.back()}
     >
-      <BirthDateInput error={dateError} onComplete={() => setLeftDate(true)} />
-      <SexOptions error={serverErrors.sex} />
+      <Controller
+        control={control}
+        name="dateOfBirth"
+        render={({ field }) => (
+          <BirthDateInput
+            label="Enter your date of birth"
+            value={field.value}
+            onChange={field.onChange}
+            onBlur={(part) => {
+              field.onBlur();
+              if (part === "year") {
+                setLeftDate(true);
+              }
+            }}
+            error={dateError}
+          />
+        )}
+      />
+      <Controller
+        control={control}
+        name="sex"
+        render={({ field }) => (
+          <SexOptions
+            label="What is your sex?"
+            value={field.value}
+            onChange={field.onChange}
+            error={serverErrors.sex}
+          />
+        )}
+      />
       <Button
         label="Continue"
         disabled={!valid}

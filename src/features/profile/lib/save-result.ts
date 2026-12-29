@@ -1,6 +1,6 @@
 import { ApiError } from "@/shared/api/errors";
 
-import type { NutritionProfile, NutritionProfileAnswers } from "../api/types";
+import type { NutritionProfile, UpdateNutritionProfileRequest } from "../api/types";
 
 /** The backend rejects these before it changes the profile. */
 const NOT_SAVED_STATUSES: readonly (number | null)[] = [400, 401, 404];
@@ -19,12 +19,16 @@ export function isSaveUncertain(error: unknown): boolean {
 }
 
 /**
- * Whether the backend's profile holds exactly the answers that were sent. Both sides are already
+ * Whether the backend's profile holds exactly the values that were sent. Only the sent fields are
+ * compared: Edit personal information sends just the changed ones. Both sides are already
  * normalized: the form rules convert the input before sending (a decimal comma, leading zeros),
  * and neither side has more than 2 decimals, so strict equality needs no rounding or tolerance.
  */
-export function isProfileSaved(sent: NutritionProfileAnswers, profile: NutritionProfile): boolean {
-  // Object.keys returns string[]; `sent` has exactly the six answer fields.
-  const fields = Object.keys(sent) as (keyof NutritionProfileAnswers)[];
+export function isProfileSaved(
+  sent: UpdateNutritionProfileRequest,
+  profile: NutritionProfile,
+): boolean {
+  // Object.keys returns string[]; `sent` has only request fields.
+  const fields = Object.keys(sent) as (keyof UpdateNutritionProfileRequest)[];
   return fields.every((field) => sent[field] === profile[field]);
 }

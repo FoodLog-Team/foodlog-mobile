@@ -1,4 +1,4 @@
-import { useNavigation } from "expo-router";
+import { useNavigation, useRouter } from "expo-router";
 import { DrawerActions } from "expo-router/react-navigation";
 import type { ReactNode } from "react";
 import { ScrollView, View } from "react-native";
@@ -36,7 +36,8 @@ interface ProfileScreenProps {
  *   default values are never shown as the user's own.
  *
  * Header, email and Log out are the same in both and also work while the profile loads or fails.
- * The pencils (M-25, M-22) and Delete Account (M-23) aren't built yet and therefore not shown.
+ * The pencil on "Your goal" (M-22) and Delete Account (M-23) aren't built yet and therefore not
+ * shown.
  */
 export function ProfileScreen({ dailyCalories }: ProfileScreenProps) {
   const navigation = useNavigation();
@@ -76,6 +77,8 @@ function ProfileCards({
   profile,
   dailyCalories,
 }: ProfileScreenProps & { profile: NutritionProfile }) {
+  const router = useRouter();
+
   return (
     <>
       <InfoCard title="Your goal">
@@ -86,7 +89,13 @@ function ProfileCards({
         />
         {dailyCalories}
       </InfoCard>
-      <InfoCard title="Personal information">
+      <InfoCard
+        title="Personal information"
+        edit={{
+          accessibilityLabel: "Edit personal information",
+          onPress: () => router.push("/personal-information"),
+        }}
+      >
         <InfoRow label="Date of birth" value={formatBirthDate(profile.dateOfBirth)} />
         <InfoRow label="Sex" value={getOptionTitle(SEX_OPTIONS, profile.sex)} />
         <InfoRow label="Height" value={formatHeight(profile.height)} />

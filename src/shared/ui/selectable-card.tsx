@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import { Pressable, View, type PressableProps } from "react-native";
 
-import { AppText } from "./app-text";
+import { AppText, type TextVariant } from "./app-text";
 
-export type SelectableCardSize = "default" | "compact" | "small";
+export type SelectableCardSize = "default" | "compact" | "control" | "small";
 
 export interface SelectableCardProps extends Omit<PressableProps, "children" | "style"> {
   title: string;
@@ -11,7 +11,9 @@ export interface SelectableCardProps extends Omit<PressableProps, "children" | "
   selected: boolean;
   /**
    * `default`: full-width row, at least 108 tall (activity level, weight goal, plate size).
-   * `compact`: 48 tall with the title centered, e.g. the sex options.
+   * `compact`: 48 tall with the title centered, e.g. the sex options in onboarding.
+   * `control`: 44 tall with button text, e.g. the sex options in Personal information. Selected, it
+   * changes only its fill, as in Figma.
    * `small`: grid tile, 103×102 in Figma (plate type).
    */
   size?: SelectableCardSize;
@@ -32,7 +34,16 @@ const sizeClasses: Record<SelectableCardSize, string> = {
   default: "min-h-[108px] w-full flex-row items-center gap-3 p-4",
   // Figma 551:1608 sex options: 48 tall, title centered [C].
   compact: "min-h-input items-center justify-center px-4 py-2",
+  // Figma 1036:2965: 44 tall, #2F3232 button text; #868D8D outline also when selected [C].
+  control: "min-h-control items-center justify-center px-2 py-2",
   small: "min-h-control items-center justify-center gap-2 p-2",
+};
+
+const titleVariants: Record<SelectableCardSize, TextVariant> = {
+  default: "h4",
+  compact: "body",
+  control: "button",
+  small: "small",
 };
 
 /**
@@ -70,7 +81,8 @@ export function SelectableCard({
       disabled={disabled}
       className={[
         "rounded-control border",
-        selected ? "border-selected-line bg-selected" : "border-line bg-card",
+        selected ? "bg-selected" : "bg-card",
+        selected && size !== "control" ? "border-selected-line" : "border-line",
         disabled ? "opacity-60" : "",
         mediaFirst
           ? "min-h-[108px] w-full flex-row items-center gap-[11px] py-3 pl-3 pr-4"
@@ -84,7 +96,8 @@ export function SelectableCard({
       {mediaFirst ? mediaView : null}
       <View className={isRow ? "flex-1 gap-2" : "items-center gap-1"}>
         <AppText
-          variant={isRow ? "h4" : size === "small" ? "small" : "body"}
+          variant={titleVariants[size]}
+          tone={size === "control" ? "contentBody" : "content"}
           className={isRow ? "" : "text-center"}
         >
           {title}

@@ -36,7 +36,8 @@ iOS QA hasn't been done for any M-task. What exactly is open is listed under "Pe
 | M-12 Nutrition target data layer                         | ✅ ⏳ Implementation and automated tests complete: the three `/nutrition-target` requests with query and mutation hooks in `features/nutrition-goals`. Profile shows the calories since M-24. Reading the target passed on Android with M-24 (2026-12-27). Not verified on a device yet: recalculating and custom goals (M-22), iOS                                                            |
 | M-28 New time zone endpoint                              | ✅ ⏳ Implementation and automated tests complete. The endpoint was checked against a local backend at `ab596c5`: it saves the new zone, and the old path answers 404. Android passed on a device (2026-12-25). iOS device check pending                                                                                                                                                       |
 | M-24 Profile screen                                      | ✅ ⏳ Both designs, chosen by `isDefault`; the email from `GET /users/me`; Set Goal reuses the onboarding steps in `(app)/set-goal`. Automated tests complete. Android passed on a device (2026-12-27). Pending: iOS QA, and the colors of Figma `1832:5844`                                                                                                                                   |
-| Everything else (M-11, M-13, M-15 to M-23, M-25 to M-27) | ⬜ Not started. Blocked: M-19 (BE-15 for added products)                                                                                                                                                                                                                                                                                                                                       |
+| M-25 Edit personal information                           | ✅ ⏳ Pencil on Profile and one form for birth date, sex, weight and height; sends only the changed fields. DD/MM/YYYY in the whole app. Automated tests complete. Android passed on a device (2026-12-29), also for registration and Set Goal. Pending: iOS QA, and the comparison with Figma `1030:2825` and `1036:2950`                                                                     |
+| Everything else: M-11, M-13, M-15 to M-23, M-26 and M-27 | ⬜ Not started. Blocked: M-19 (BE-15 for added products)                                                                                                                                                                                                                                                                                                                                       |
 | Device QA (see "Pending device checks")                  | ⏳ Pending; doesn't block other tasks                                                                                                                                                                                                                                                                                                                                                          |
 
 ## Phases
@@ -49,10 +50,10 @@ iOS QA hasn't been done for any M-task. What exactly is open is listed under "Pe
 | 4. Shared data          | M-12 ✅ ⏳                                      | None                                                                                                                   |
 | 5. Scan and analysis    | M-28 ✅ ⏳; ⬜ M-15, M-16 (a), M-16 (b), M-17   | A running backend at `ab596c5` with Cloudinary keys (set up locally; uploads not tested yet); both BE-15 checks; DS-02 |
 | 6. Home, editing, diary | ⬜ M-13, M-18 and M-19 (one screen), M-20, M-21 | M-17; BE-15 for M-19                                                                                                   |
-| 7. Profile and goals    | M-24 ✅ ⏳; ⬜ M-25, M-22, M-23, M-27, M-11     | For M-11: a running backend at `ab596c5` or newer                                                                      |
+| 7. Profile and goals    | M-24, M-25 ✅ ⏳; ⬜ M-22, M-23, M-27, M-11     | For M-11: a running backend at `ab596c5` or newer                                                                      |
 | 8. Stabilization        | ⬜ M-26                                         | All features; BE-12                                                                                                    |
 
-If phase 5 waits for BE-15 or DS-02, do M-25, M-22, M-23 and M-27 first.
+If phase 5 waits for BE-15 or DS-02, do M-22, M-23 and M-27 first.
 
 ## Tasks
 
@@ -82,7 +83,7 @@ If phase 5 waits for BE-15 or DS-02, do M-25, M-22, M-23 and M-27 first.
 | M-22 | ⬜         | Edit the calorie goal: (a) Personalized, (b) Custom (carbs, protein, fat)                                                                    | M-05, M-12, M-24                                                             |
 | M-23 | ⬜         | Delete the account                                                                                                                           | M-24 (the button lives there)                                                |
 | M-24 | ✅ ⏳      | Profile screen in both designs, with the email from `GET /users/me` and Set Goal                                                             | M-05, M-12                                                                   |
-| M-25 | ⬜         | Edit personal information                                                                                                                    | M-07, M-24                                                                   |
+| M-25 | ✅ ⏳      | Edit personal information                                                                                                                    | M-07, M-24                                                                   |
 | M-26 | ⬜         | Stabilize for the MVP release                                                                                                                | All features; BE-12                                                          |
 | M-27 | ⬜         | Menu in the final card look, without "Need help?" and without Language                                                                       | —                                                                            |
 | M-28 | ✅ ⏳      | Move the time zone sync to `PUT /users/me/timezone`, together with upgrading the running backend                                             | A running backend at `e0ccb33` or newer                                      |
@@ -188,7 +189,8 @@ Found by reading the code, checked again at `e0ccb33`; the later commits up to `
 | BE-14     | Fixed in code: status changes update the time. The same commit caused BE-15                                                                                                                                                                                                                                                                                                                                                                                                    |
 | BE-16     | Open. A rename that finishes after a weight change restores the old weight; a product can't be added while the meal is processing. The app avoids both with a fixed save order                                                                                                                                                                                                                                                                                                 |
 | BE-17     | 22 and 26 cm lie outside Figma's Small and Medium ranges, so weights may come out too high. Unused uploads are never deleted. Each new meal makes two Cloudinary Admin API calls (500 per hour on the free plan)                                                                                                                                                                                                                                                               |
-| —         | Existing migrations are edited in place, most recently V5 and V7 in `e0ccb33` and V3 in `ab596c5`. An older local database will very likely fail the migration check and must then be recreated, which deletes its data                                                                                                                                                                                                                                                        |
+| —         | The profile has a version since `b0f83d8` (PR #59): of two saves that overlap, the second one fails, probably with a 500. The app doesn't get the version, so an old save that starts after a newer one has finished still wins. Can the API return and check it, and answer 409?                                                                                                                                                                                              |
+| —         | Existing migrations are edited in place, most recently V5 and V7 in `e0ccb33` and V3 in `ab596c5` and `b0f83d8`. An older local database will very likely fail the migration check and must then be recreated, which deletes its data                                                                                                                                                                                                                                          |
 
 ## Open design questions
 
@@ -196,12 +198,11 @@ Found by reading the code, checked again at `e0ccb33`; the later commits up to `
 
 - **DS-02:** where the second photo is added, the choice between camera and gallery, and the uploading, analyzing and error states. No frames were found. Until then the app uses `LoadingView` and `ErrorView`.
 - **Scan Results** shows macros as "122/121 g". What is the second number?
-- **Birth date order:** onboarding uses MM/DD/YYYY, but one Personal information frame shows 14 / 12 / 2000. The app keeps MM/DD/YYYY.
 - **Edit goal** has an older "Your goal" frame (`992:2433`) next to the version with Personalized and Custom tabs. The app will follow the tabs.
 - **The back arrow on the "set up or skip" offer** (`1536:7155`): the app omits it, because there is nothing to go back to after registration. What should it do?
 - **Pictures still missing (DS-01):** @2x/@3x of the M-08 characters.
 
-Decided: the menu loses "Need help?" (M-27), and the Language switch stays out of the MVP.
+Decided: the menu loses "Need help?" (M-27), and the Language switch stays out of the MVP. The birth date is entered as DD/MM/YYYY in the whole app (team decision, 2026-12-28); the onboarding frames in Figma still show MM/DD/YYYY.
 
 ## Pending device checks
 
@@ -217,10 +218,11 @@ None of these blocks other tasks.
 - **Saving the onboarding answers (M-09), error paths, Android and iOS:** a failed save shows the message, keeps the answers and retries; "Skip for now" finishes without a request; a backend field error (for example the 18+ date) goes back to its step; taps and Back are ignored while saving; Back after finishing doesn't return to onboarding. The success path passed on Android on 2026-12-18; iOS is pending for all of M-09.
 - **Nutrition target (M-12), Android and iOS:** reading the target passed on Android with M-24 (2026-12-27); on iOS it is open. Recalculating and custom goals are tested only against a mocked server; check them on a phone with M-22.
 - **Profile and Set Goal (M-24), iOS (Android passed on 2026-12-27):** both designs, the way back to Profile inside the real drawer, a failed save with a retry, a restart in the middle of Set Goal, and large text. The look of Figma `1832:5844` also needs a comparison with the current frame.
+- **Edit personal information (M-25), iOS (Android passed on 2026-12-29):** each field alone and all together, the calories after a change, a failed save with a retry, leaving with the arrow and the swipe, the keyboard on a small screen, and large text. The look also needs a comparison with Figma `1030:2825` and `1036:2950`.
 - **Photo upload to Cloudinary (M-16 (a)), Android and iOS:** not tested yet. M-14 covered only the old upload, on Android.
 
 ## Next tasks
 
 1. **M-15**, **M-16 (a)**, **M-16 (b)**, **M-17**, then M-13, M-18 with M-19, M-20 and M-21.
-2. If BE-15 or DS-02 is late: M-25, M-22, M-23 and M-27.
+2. If BE-15 or DS-02 is late: M-22, M-23 and M-27.
 3. **M-11** (the card on Home) after M-13, on a backend at `ab596c5` or newer, which has `isDefault`.

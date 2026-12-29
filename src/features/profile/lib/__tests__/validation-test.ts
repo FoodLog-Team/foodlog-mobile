@@ -3,16 +3,23 @@ import {
   CHOOSE_OPTION_MESSAGE,
   createBirthDateSchema,
   createNutritionProfileFormSchema,
+  daysInMonth,
+  formatIsoDate,
+  getChangedFields,
   HEIGHT_MESSAGES,
   heightSchema,
   latestAdultBirthDate,
   localToday,
+  personalInfoFormSchema,
   sexSchema,
+  toPersonalInfo,
+  toPersonalInfoFormInput,
   toUpdateRequest,
   validateBirthDate,
   WEIGHT_MESSAGES,
   weightSchema,
   type CalendarDate,
+  type PersonalInfo,
 } from "../validation";
 
 const TODAY: CalendarDate = { year: 2026, month: 12, day: 16 };
@@ -262,5 +269,65 @@ describe("whole form", () => {
       weightGoal: "MAINTAIN_WEIGHT",
     });
     expect(result.success).toBe(true);
+  });
+});
+
+describe("personal information (M-25)", () => {
+  const INFO: PersonalInfo = {
+    dateOfBirth: "2000-05-12",
+    sex: "FEMALE",
+    height: 176,
+    weight: 70.5,
+  };
+
+  it("takes only the four fields of the profile", () => {
+    const profile = {
+      ...INFO,
+      userId: 7,
+      activityLevel: "SEDENTARY",
+      weightGoal: "LOSE_WEIGHT",
+      isDefault: false,
+    } as const;
+    expect(toPersonalInfo(profile)).toEqual(INFO);
+  });
+
+  it("fills the form with text, keeping leading zeros in the date", () => {
+    expect(toPersonalInfoFormInput(INFO)).toEqual({
+      dateOfBirth: { day: "12", month: "05", year: "2000" },
+      sex: "FEMALE",
+      height: "176",
+      weight: "70.5",
+    });
+  });
+
+  it("gives every date back unchanged: no day and month swap, no time zone shift", () => {
+    for (const year of [1950, 1999, 2000, 2004]) {
+      for (let month = 1; month <= 12; month++) {
+        for (let day = 1; day <= daysInMonth(year, month); day++) {
+          const info = { ...INFO, dateOfBirth: formatIsoDate({ year, month, day }) };
+          expect(personalInfoFormSchema.parse(toPersonalInfoFormInput(info))).toEqual(info);
+        }
+      }
+    }
+  });
+
+  it("gives weights with two decimals and whole ones back unchanged", () => {
+    for (const weight of [30, 70, 70.5, 70.05, 99.99, 300]) {
+      const info = { ...INFO, weight };
+      expect(personalInfoFormSchema.parse(toPersonalInfoFormInput(info))).toEqual(info);
+    }
+  });
+
+  it("finds no change in equal values and leaves unchanged fields out", () => {
+    expect(getChangedFields(INFO, { ...INFO })).toStrictEqual({});
+    expect(getChangedFields(INFO, { ...INFO, weight: 71 })).toStrictEqual({ weight: 71 });
+    expect(
+      getChangedFields(INFO, { dateOfBirth: "2000-12-05", sex: "MALE", height: 177, weight: 71 }),
+    ).toStrictEqual({ dateOfBirth: "2000-12-05", sex: "MALE", height: 177, weight: 71 });
+  });
+
+  it("counts a field with an unknown saved value as changed", () => {
+    const { weight: _weight, ...known } = INFO;
+    expect(getChangedFields(known, INFO)).toStrictEqual({ weight: 70.5 });
   });
 });
