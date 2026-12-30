@@ -29,6 +29,7 @@ src/
   shared/
     api/                   HTTP client, ApiError, QueryClient, query keys used by several features
     config/                Public env config, support contact
+    hooks/                 Hooks used by 2+ features (useConfirmLeave)
     providers/             App-wide providers
     storage/               Secure token storage
     theme/                 Design tokens, fonts, theme hooks
@@ -335,7 +336,7 @@ The forms use React Hook Form with the Zod schemas in `lib/validation.ts`. The p
 - **One form** (`features/profile/screens/edit-personal-info-screen.tsx`, Figma `1030:2825` and `1036:2950`), opened with the pencil on Profile, for birth date, sex, weight and height. Activity level and weight goal aren't part of the form, so it can't change them. A default profile goes back to Profile, which offers Set Goal.
 - **Only changed fields are sent.** `usePersonalInfoForm` compares the converted values with the profile as it was when the screen opened. A refetch changes neither the fields nor this comparison, so a value that another device changed meanwhile is never written back. "070.5" isn't a change of 70.5.
 - **Lost answers** are checked as in Set Goal, but only for the sent fields. If the check doesn't confirm the save, nobody knows which value the backend has. The sent fields then count as changed until a save succeeds, so the user can also save the old value again.
-- **Leaving with changes** asks "Discard changes?" (texts approved by the team, native dialog, not designed in Figma `[U]`). `usePreventRemove` covers the header arrow, Android Back, the iOS swipe and navigation from code. The route guards are exempt from it: a session that ends opens Welcome without asking. After a save, the protection is lifted before the screen closes. While saving, the form can't be edited or left.
+- **Leaving with changes** asks "Discard changes?" (texts approved by the team, native dialog, not designed in Figma `[U]`). `useConfirmLeave` (`src/shared/hooks`), built on Expo Router's `usePreventRemove`, covers the header arrow, Android Back, the iOS swipe and navigation from code. The route guards are exempt from it: a session that ends opens Welcome without asking. After a save, the protection is lifted before the screen closes. While saving, the form can't be edited or left.
 - **Calories:** the backend recalculates a recommended target in the same transaction, and the app reloads it. A birth date changes it only when the age in years changes. A custom target stays as it is.
 - **Design source:** `1036:2950` was read from Figma on 2026-12-29 (labels H4 in #2F3232; sex options 44 tall with button text). `1030:2825`, the same screen with a disabled button, was read only as layer data. Not compared on a device yet. Known differences: input text is 16 as in all our fields, Figma shows 15; the date fields are 9 apart instead of 8.
 

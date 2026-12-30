@@ -29,6 +29,7 @@ src/
   shared/           Code used by 2+ features. Must not import from features or app (ESLint-enforced).
     api/            HTTP client, ApiError, QueryClient defaults, query keys used by 2+ features
     config/         Public env config (EXPO_PUBLIC_*), support contact
+    hooks/          Hooks used by 2+ features
     providers/      App-wide providers
     storage/        Secure token storage
     theme/          Design tokens (tokens.js feeds tailwind.config.js), fonts, theme hooks
