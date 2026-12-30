@@ -13,8 +13,7 @@ interface InfoCardProps {
 
 /**
  * Card of the Figma Profile screen (`992:2402`, `992:2403`): 12 padding, a 44-tall title row with
- * the pencil on the right, 16 to the rows, which are 8 apart [C]. "Your goal" gets its pencil with
- * its edit screen (M-22).
+ * the pencil on the right, 16 to the rows, which are 8 apart [C].
  */
 export function InfoCard({ title, edit, children }: InfoCardProps) {
   return (
