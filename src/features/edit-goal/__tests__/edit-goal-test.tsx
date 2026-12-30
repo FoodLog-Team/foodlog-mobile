@@ -1,4 +1,5 @@
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
+import { userEvent } from "@testing-library/react-native";
 import { router, Slot } from "expo-router";
 import { act, fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
 import { useEffect, useState, type ReactNode } from "react";
@@ -7,6 +8,7 @@ import { Alert, BackHandler, Text } from "react-native";
 import AppLayout from "@/app/(app)/_layout";
 import ProfileRoute from "@/app/(app)/(drawer)/profile";
 import EditGoalRoute from "@/app/(app)/edit-goal";
+import PersonalInformationRoute from "@/app/(app)/personal-information";
 import { RootNavigator } from "@/features/app-shell/root-navigator";
 import { AuthContext, type AuthContextValue } from "@/features/auth/session/auth-provider";
 import { nutritionProfileKeys } from "@/features/profile/hooks/use-nutrition-profile";
@@ -76,6 +78,7 @@ const routes = {
   "(app)/(drawer)/index": () => <Text>Home screen</Text>,
   "(app)/(drawer)/profile": ProfileRoute,
   "(app)/edit-goal": EditGoalRoute,
+  "(app)/personal-information": PersonalInformationRoute,
   "(dev)/ui-kit": () => <Text>UI kit</Text>,
 };
 
@@ -96,11 +99,12 @@ const GOALS = ["LOSE_WEIGHT", "MAINTAIN_WEIGHT", "GAIN_WEIGHT"];
 const recommendedKcal = (profile: Json) =>
   1000 +
   400 * LEVELS.indexOf(String(profile.activityLevel)) +
-  100 * GOALS.indexOf(String(profile.weightGoal));
+  100 * GOALS.indexOf(String(profile.weightGoal)) +
+  10 * (Number(profile.weight) - PROFILE.weight);
 
 let backend: { profile: Json; target: { kcal: number; targetMode: string } & Json };
 /** Answers that replace the normal ones for a request, first in first out. */
-let replies: Record<"getProfile" | "getTarget" | "patch" | "post", Reply[]>;
+let replies: Record<"getProfile" | "getTarget" | "patch" | "post" | "put", Reply[]>;
 let requests: { method: string; path: string; body?: unknown }[];
 
 const recalculate = () => {
@@ -117,9 +121,15 @@ const storeProfile = (body: Json) => {
     recalculate();
   }
 };
-const activateCustomGoal = () => {
-  backend.target = { ...backend.target, kcal: 2320, targetMode: "CUSTOM" };
+/** `PUT` calculates the calories and doesn't touch the profile. */
+const storeCustom = (body: Json) => {
+  const { protein, fats, carbs } = body as Record<"protein" | "fats" | "carbs", number>;
+  const kcal = protein * 4 + fats * 9 + carbs * 4;
+  backend.target = { ...backend.target, protein, fats, carbs, kcal, targetMode: "CUSTOM" };
 };
+/** 2,320 kcal. */
+const CUSTOM_GRAMS = { protein: 150, fats: 80, carbs: 250 };
+const activateCustomGoal = () => storeCustom(CUSTOM_GRAMS);
 
 const saves = () =>
   requests.filter(({ method }) => method !== "GET").map(({ method, body }) => [method, body]);
@@ -152,7 +162,7 @@ beforeEach(() => {
       calculationType: "BASIC",
     },
   };
-  replies = { getProfile: [], getTarget: [], patch: [], post: [] };
+  replies = { getProfile: [], getTarget: [], patch: [], post: [], put: [] };
   requests = [];
   initialSession = SIGNED_IN;
   alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
@@ -185,6 +195,14 @@ beforeEach(() => {
           replies.post.shift() ??
           (() => {
             recalculate();
+            return json(backend.target);
+          })
+        )();
+      case "PUT /nutrition-target/custom":
+        return (
+          replies.put.shift() ??
+          (() => {
+            storeCustom(body ?? {});
             return json(backend.target);
           })
         )();
@@ -225,10 +243,17 @@ async function openProfile() {
   await shown("Your goal");
   await waitFor(() => expect(screen.getByText(/kcal$/)).toBeOnTheScreen());
 }
-async function openForm() {
+async function openScreen() {
   await openProfile();
   await press("Change your goal");
   expect(saveButton()).toBeOnTheScreen();
+}
+const tab = (name: "Personalized" | "Custom") => screen.getByRole("tab", { name });
+const openTab = (name: "Personalized" | "Custom") => fireEvent.press(tab(name));
+/** Shows Personalized, also when an active custom goal opens the screen on Custom. */
+async function openForm() {
+  await openScreen();
+  await openTab("Personalized");
 }
 const onForm = () => expect(screen.getByTestId("calorie-summary")).toBeOnTheScreen();
 async function expectProfile(kcal: string) {
@@ -236,7 +261,7 @@ async function expectProfile(kcal: string) {
   expect(screen.queryByTestId("calorie-summary")).not.toBeOnTheScreen();
   await shown(kcal);
 }
-async function answerDialog(text: "Keep editing" | "Discard") {
+async function answerDialog(text: "Keep editing" | "Discard" | "Save") {
   const buttons = alert.mock.calls.at(-1)?.[2] as { text: string; onPress?: () => void }[];
   await act(async () => buttons.find((item) => item.text === text)?.onPress?.());
 }
@@ -613,7 +638,7 @@ describe("long saves", () => {
       await jest.advanceTimersByTimeAsync(ms);
     });
   /** The save never answers; only the client's own time limit ends it. */
-  function hang(method: "PATCH" | "POST") {
+  function hang(method: "PATCH" | "POST" | "PUT") {
     const now = globalThis.fetch;
     globalThis.fetch = ((url: string, init: RequestInit) => {
       if (init.method !== method) {
@@ -809,5 +834,612 @@ describe("leaving with unsaved changes", () => {
 
     expect(screen.getByText("Welcome screen")).toBeOnTheScreen();
     expect(alert).not.toHaveBeenCalled();
+  });
+});
+
+const CALCULATED_CAPTION = "Calculated total. Save to make it your target.";
+const RANGE_CAPTION = "Your total must be between 800 and 8,000 kcal.";
+type Macro = "Protein" | "Fat" | "Carbs";
+const field = (name: Macro) => screen.getByLabelText(name);
+const type = (name: Macro, text: string) => fireEvent.changeText(field(name), text);
+const leaveField = (name: Macro) => fireEvent(field(name), "blur");
+async function openCustom() {
+  await openScreen();
+  await openTab("Custom");
+}
+/** The three texts exactly as they are in the fields. */
+const typed = () =>
+  [field("Protein"), field("Fat"), field("Carbs")].map(({ props }) => props.value);
+const summary = () => within(screen.getByTestId("calorie-summary"));
+
+describe("the Custom tab", () => {
+  it("opens first while a custom goal is active, with its grams and nothing to save", async () => {
+    activateCustomGoal();
+    await openScreen();
+
+    expect(tab("Custom")).toBeSelected();
+    expect(tab("Personalized")).not.toBeSelected();
+    expect(typed()).toEqual(["150", "80", "250"]);
+    expect(summary().getByText("2,320 kcal")).toBeOnTheScreen();
+    expect(summary().getByText(SAVED_CAPTION)).toBeOnTheScreen();
+    expect(saveButton()).toBeDisabled();
+  });
+
+  it("starts with the recommended grams, and shows their own total", async () => {
+    await openScreen();
+    expect(tab("Personalized")).toBeSelected();
+
+    await openTab("Custom");
+
+    expect(tab("Custom")).toBeSelected();
+    expect(typed()).toEqual(["90", "50", "250"]);
+    // The recommended target is 1,800: its grams are rounded.
+    expect(summary().getByText("1,810 kcal")).toBeOnTheScreen();
+    expect(summary().getByText(CALCULATED_CAPTION)).toBeOnTheScreen();
+    expect(saveButton()).toBeEnabled();
+  });
+
+  it("sends nothing and asks nothing when the tabs were only opened", async () => {
+    await openProfile();
+    const before = requests.length;
+    await press("Change your goal");
+    await openTab("Custom");
+    await openTab("Personalized");
+    await openTab("Custom");
+    await press("Back");
+
+    await expectProfile("1,800 kcal");
+    expect(requests).toHaveLength(before);
+    expect(alert).not.toHaveBeenCalled();
+  });
+
+  it("follows every keystroke with the total", async () => {
+    await openCustom();
+
+    await type("Protein", "100");
+    expect(summary().getByText("1,850 kcal")).toBeOnTheScreen();
+    await type("Fat", "60");
+    expect(summary().getByText("1,940 kcal")).toBeOnTheScreen();
+    await type("Carbs", "");
+    expect(summary().getByText("–")).toBeOnTheScreen();
+    await type("Carbs", "3");
+    expect(summary().getByText("952 kcal")).toBeOnTheScreen();
+    await type("Carbs", "300");
+    expect(summary().getByText("2,140 kcal")).toBeOnTheScreen();
+
+    await openTab("Personalized");
+    expect(summary().getByText("1,800 kcal")).toBeOnTheScreen();
+  });
+
+  const INVALID = (
+    [
+      ["Protein", "501", "Protein must be between 1 and 500 g."],
+      ["Fat", "501", "Fat must be between 1 and 500 g."],
+      ["Carbs", "1001", "Carbs must be between 1 and 1,000 g."],
+    ] as const
+  ).flatMap(([name, tooMuch, message]) =>
+    ["", "0", tooMuch, "100.5", "abc"].map((text) => [name, text, message] as const),
+  );
+  it.each(INVALID)("can't save %s %j and says why at the field", async (name, text, message) => {
+    await openCustom();
+    await type(name, text);
+    expect(saveButton()).toBeDisabled();
+    expect(summary().getByText("–")).toBeOnTheScreen();
+    expect(screen.queryByText(message)).not.toBeOnTheScreen();
+
+    await leaveField(name);
+
+    await shown(message);
+    expect(field(name)).toHaveDisplayValue(text);
+    await press("Save change");
+    expect(saves()).toEqual([]);
+  });
+
+  it.each([
+    ["799", "100", "3", "93", false],
+    ["800", "100", "4", "91", true],
+    ["8,000", "100", "500", "775", true],
+    ["8,001", "100", "497", "782", false],
+  ])("a total of %s kcal", async (kcal, protein, fat, carbs, allowed) => {
+    await openCustom();
+    await type("Protein", protein);
+    await type("Fat", fat);
+    await type("Carbs", carbs);
+
+    expect(summary().getByText(`${kcal} kcal`)).toBeOnTheScreen();
+    const caption = summary().getByText(allowed ? CALCULATED_CAPTION : RANGE_CAPTION);
+    expect(caption.props.className.includes("text-danger")).toBe(!allowed);
+    expect(saveButton().props.accessibilityState.disabled).toBe(!allowed);
+    await press("Save change");
+    expect(saves()).toHaveLength(allowed ? 1 : 0);
+  });
+
+  it.each(["0150", " 150 ", "150"])("doesn't count %j as a change of 150", async (text) => {
+    activateCustomGoal();
+    await openScreen();
+    await type("Protein", "1");
+    expect(saveButton()).toBeEnabled();
+    await type("Protein", text);
+
+    expect(saveButton()).toBeDisabled();
+    expect(summary().getByText(SAVED_CAPTION)).toBeOnTheScreen();
+    expect(field("Protein")).toHaveDisplayValue(text);
+    await press("Back");
+    await expectProfile("2,320 kcal");
+    expect(alert).not.toHaveBeenCalled();
+  });
+});
+
+describe("saving a custom goal", () => {
+  it("sends the three numbers in one request and shows the answer on Profile", async () => {
+    await openCustom();
+    const [profiles, targets] = [gets("/nutrition-profile"), gets("/nutrition-target")];
+    await type("Protein", "0150");
+    await type("Fat", " 80 ");
+
+    await press("Save change");
+
+    await expectProfile("2,320 kcal");
+    expect(saves()).toEqual([["PUT", CUSTOM_GRAMS]]);
+    expect(requests.at(-1)?.path).toBe("/nutrition-target/custom");
+    expect(backend.profile).toEqual(PROFILE);
+    expect(gets("/nutrition-profile")).toBe(profiles);
+    expect(gets("/nutrition-target")).toBe(targets);
+    expect(alert).not.toHaveBeenCalled();
+  });
+
+  it("can turn the unchanged recommended grams into a custom goal", async () => {
+    await openCustom();
+    await press("Save change");
+
+    await expectProfile("1,810 kcal");
+    expect(saves()).toEqual([["PUT", { protein: 90, fats: 50, carbs: 250 }]]);
+    await press("Change your goal");
+    expect(tab("Custom")).toBeSelected();
+    expect(saveButton()).toBeDisabled();
+  });
+
+  it.each([
+    ["Protein", "protein", "must be less than or equal to 500"],
+    ["Fat", "fats", "must be greater than or equal to 1"],
+    ["Carbs", "carbs", "must not be null"],
+  ] as const)("shows the backend's message at %s until it changes", async (name, key, message) => {
+    await openCustom();
+    const targets = gets("/nutrition-target");
+    replies.put.push(() =>
+      json({ message: "Validation failed", errors: { [key]: [message] } }, 400),
+    );
+
+    await press("Save change");
+
+    await shown(message);
+    expect(field(name)).toHaveProp("accessibilityHint", message);
+    expect(screen.queryByText("Validation failed")).not.toBeOnTheScreen();
+    expect(gets("/nutrition-target")).toBe(targets);
+    expect(saveButton()).toBeDisabled();
+    await openTab("Personalized");
+    await openTab("Custom");
+    expect(screen.getByText(message)).toBeOnTheScreen();
+
+    await type(name, "200");
+    await waitFor(() => expect(screen.queryByText(message)).not.toBeOnTheScreen());
+    await press("Save change");
+    await expectProfile(`${backend.target.kcal.toLocaleString("en-US")} kcal`);
+    expect(saves()).toHaveLength(2);
+  });
+
+  it.each([400, 404])("trusts a %i without a field: message, no check", async (status) => {
+    await openCustom();
+    const targets = gets("/nutrition-target");
+    replies.put.push(() => json({ message: "Rejected" }, status));
+
+    await press("Save change");
+
+    await shown("Rejected");
+    expect(gets("/nutrition-target")).toBe(targets);
+    // The failure belongs to Custom.
+    await openTab("Personalized");
+    expect(screen.queryByText("Rejected")).not.toBeOnTheScreen();
+    // Certainly nothing was saved or typed.
+    await press("Back");
+    await expectProfile("1,800 kcal");
+    expect(alert).not.toHaveBeenCalled();
+  });
+});
+
+describe("uncertain custom saves", () => {
+  it.each([
+    ["a dropped connection", fail],
+    ["a 500", serverError],
+    [
+      "an unreadable answer",
+      () => new Response("{", { headers: { "Content-Type": "application/json" } }),
+    ],
+  ] as [string, Reply][])(
+    "finds a saved goal after %s, without a second save",
+    async (_c, reply) => {
+      await openCustom();
+      const targets = gets("/nutrition-target");
+      await type("Protein", "100");
+      replies.put.push(() => {
+        storeCustom({ protein: 100, fats: 50, carbs: 250 });
+        return reply();
+      });
+
+      await press("Save change");
+
+      await expectProfile("1,850 kcal");
+      expect(saves()).toHaveLength(1);
+      expect(gets("/nutrition-target")).toBe(targets + 1);
+    },
+  );
+
+  it("doesn't take the same grams in Recommended for a saved custom goal", async () => {
+    await openCustom();
+    const targets = gets("/nutrition-target");
+    replies.put.push(fail);
+
+    await press("Save change");
+
+    await shown(NETWORK_MESSAGE);
+    expect(gets("/nutrition-target")).toBe(targets + 1);
+    expect(tab("Custom")).toBeSelected();
+  });
+
+  it.each(["Protein", "Fat", "Carbs"] as const)(
+    "doesn't take the old custom goal for the new one: %s",
+    async (name) => {
+      activateCustomGoal();
+      await openScreen();
+      await type(name, "200");
+      replies.put.push(serverError);
+
+      await press("Save change");
+
+      await shown(SERVER_MESSAGE);
+      expect(field(name)).toHaveDisplayValue("200");
+      await press("Save change");
+      await expectProfile(`${backend.target.kcal.toLocaleString("en-US")} kcal`);
+      expect(saves()).toHaveLength(2);
+    },
+  );
+
+  it("never repeats the save on its own", async () => {
+    await openCustom();
+    replies.put.push(serverError);
+    await press("Save change");
+    await shown(SERVER_MESSAGE);
+
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(120_000);
+    });
+
+    expect(saves()).toHaveLength(1);
+  });
+
+  /** The backend saved it, but neither the answer nor the check arrived. */
+  async function saveWithoutKnowing(grams: Json) {
+    replies.put.push(() => {
+      storeCustom(grams);
+      return fail();
+    });
+    replies.getTarget.push(fail);
+    await press("Save change");
+    await shown(NETWORK_MESSAGE);
+  }
+
+  it("can save the old grams again, and asks before leaving", async () => {
+    activateCustomGoal();
+    await openScreen();
+    await type("Protein", "200");
+    await saveWithoutKnowing({ ...CUSTOM_GRAMS, protein: 200 });
+    await type("Protein", "150");
+    await press("Back");
+    expect(alert).toHaveBeenCalledTimes(1);
+    await answerDialog("Keep editing");
+    expect(saveButton()).toBeEnabled();
+
+    await press("Save change");
+
+    await expectProfile("2,320 kcal");
+    expect(backend.target).toMatchObject(CUSTOM_GRAMS);
+  });
+
+  it("recalculates on Personalized, because Custom may be active", async () => {
+    await openCustom();
+    await saveWithoutKnowing({ protein: 90, fats: 50, carbs: 250 });
+    await openTab("Personalized");
+    expect(saveButton()).toBeEnabled();
+    await choose("Gain Weight");
+
+    await press("Save change");
+
+    await expectProfile("2,000 kcal");
+    expect(saves().slice(1)).toEqual([["PATCH", { weightGoal: "GAIN_WEIGHT" }], POST]);
+    expect(backend.target.targetMode).toBe("RECOMMENDED");
+  });
+
+  it("can save the unchanged custom goal after an unconfirmed recalculation", async () => {
+    activateCustomGoal();
+    await openForm();
+    replies.post.push(() => {
+      recalculate();
+      return fail();
+    });
+    replies.getTarget.push(fail);
+    await press("Save change");
+    await shown(NETWORK_MESSAGE);
+
+    await openTab("Custom");
+    expect(saveButton()).toBeEnabled();
+    await press("Save change");
+
+    await expectProfile("2,320 kcal");
+    expect(saves()).toEqual([POST, ["PUT", CUSTOM_GRAMS]]);
+    expect(alert).not.toHaveBeenCalled();
+  });
+
+  it("explains a long wait, then checks once after the time limit", async () => {
+    await openCustom();
+    await type("Protein", "100");
+    const targets = gets("/nutrition-target");
+    replies.put.push(() => new Promise(() => {}));
+    const now = globalThis.fetch;
+    globalThis.fetch = ((url: string, init: RequestInit) =>
+      Promise.race([
+        now(url, init),
+        new Promise((_resolve, reject) => {
+          init.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+        }),
+      ])) as typeof fetch;
+    const wait = (ms: number) =>
+      act(async () => {
+        await jest.advanceTimersByTimeAsync(ms);
+      });
+    await press("Save change");
+    await wait(10_500);
+    expect(screen.getByText("Still saving. This is taking longer than usual.")).toBeOnTheScreen();
+
+    await wait(20_000);
+
+    await shown(TIMEOUT_MESSAGE);
+    expect(saves()).toHaveLength(1);
+    expect(gets("/nutrition-target")).toBe(targets + 1);
+    expect(field("Protein")).toHaveDisplayValue("100");
+    expect(saveButton()).toBeEnabled();
+  });
+});
+
+describe("drafts on both tabs", () => {
+  const editBoth = async () => {
+    await openForm();
+    await choose("Gain Weight");
+    await openTab("Custom");
+    await type("Protein", "0100");
+  };
+  const expectBoth = async () => {
+    await openTab("Personalized");
+    expect(radio("Gain Weight")).toBeChecked();
+    await openTab("Custom");
+    expect(typed()).toEqual(["0100", "50", "250"]);
+  };
+
+  it("keeps everything as typed while switching, also invalid text", async () => {
+    await editBoth();
+    await type("Fat", "");
+    await type("Carbs", "12.5");
+    for (let i = 0; i < 3; i++) {
+      await openTab("Personalized");
+      expect(radio("Gain Weight")).toBeChecked();
+      expect(radio(/^Moderately active,/)).toBeChecked();
+      await openTab("Custom");
+      expect(typed()).toEqual(["0100", "", "12.5"]);
+    }
+    // Leaving the tab leaves its fields: the disabled button has a reason.
+    expect(screen.getByText("Fat must be between 1 and 500 g.")).toBeOnTheScreen();
+    expect(screen.getByText("Carbs must be between 1 and 1,000 g.")).toBeOnTheScreen();
+    expect(saveButton()).toBeDisabled();
+    expect(saves()).toEqual([]);
+  });
+
+  it("asks before saving Custom; Keep editing sends nothing, Save saves only Custom", async () => {
+    await editBoth();
+
+    await press("Save change");
+    expect(alert).toHaveBeenCalledWith(
+      "Save this goal only?",
+      "Your changes on the Personalized tab won't be saved.",
+      expect.anything(),
+    );
+    await answerDialog("Keep editing");
+    expect(saves()).toEqual([]);
+    await expectBoth();
+
+    await press("Save change");
+    await answerDialog("Save");
+    await expectProfile("1,850 kcal");
+    expect(saves()).toEqual([["PUT", { protein: 100, fats: 50, carbs: 250 }]]);
+    expect(backend.profile).toEqual(PROFILE);
+    expect(alert).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks before saving Personalized, and saves only Personalized", async () => {
+    await editBoth();
+    await openTab("Personalized");
+
+    await press("Save change");
+    expect(alert).toHaveBeenCalledWith(
+      "Save this goal only?",
+      "Your changes on the Custom tab won't be saved.",
+      expect.anything(),
+    );
+    expect(saves()).toEqual([]);
+    await answerDialog("Save");
+
+    await expectProfile("2,000 kcal");
+    expect(saves()).toEqual([["PATCH", { weightGoal: "GAIN_WEIGHT" }]]);
+  });
+
+  it("goes back from Custom with PATCH, then POST, after the question", async () => {
+    activateCustomGoal();
+    await openScreen();
+    await type("Protein", "x");
+    await openTab("Personalized");
+    await choose("Gain Weight");
+
+    await press("Save change");
+    await answerDialog("Save");
+
+    await expectProfile("2,000 kcal");
+    expect(saves()).toEqual([["PATCH", { weightGoal: "GAIN_WEIGHT" }], POST]);
+  });
+
+  it("doesn't ask when the other tab was changed back", async () => {
+    await editBoth();
+    await type("Protein", "090");
+    await openTab("Personalized");
+    await press("Save change");
+    await expectProfile("2,000 kcal");
+
+    await press("Change your goal");
+    await choose("Sedentary");
+    await choose("Moderately active");
+    await openTab("Custom");
+    await press("Save change");
+    await expectProfile("1,810 kcal");
+    expect(alert).not.toHaveBeenCalled();
+  });
+
+  it("keeps both after a failed save of Custom", async () => {
+    await editBoth();
+    replies.put.push(fail);
+    await press("Save change");
+    await answerDialog("Save");
+
+    await shown(NETWORK_MESSAGE);
+    await expectBoth();
+    expect(saves()).toHaveLength(1);
+  });
+
+  it("keeps both after a failed save of Personalized", async () => {
+    await editBoth();
+    await openTab("Personalized");
+    replies.patch.push(fail);
+    await press("Save change");
+    await answerDialog("Save");
+
+    await shown(NETWORK_MESSAGE);
+    await expectBoth();
+    expect(saves()).toHaveLength(1);
+  });
+
+  it.each([
+    ["Personalized", "100"],
+    ["Personalized", ""],
+    ["Custom", "100"],
+  ] as const)("asks before leaving from %s with Protein %j on Custom", async (from, text) => {
+    await openCustom();
+    await type("Protein", text);
+    await openTab(from);
+
+    await press("Back");
+
+    expect(alert).toHaveBeenCalledWith("Discard changes?", expect.anything(), expect.anything());
+    onForm();
+    await answerDialog("Discard");
+    await expectProfile("1,800 kcal");
+  });
+
+  it("asks before leaving from Custom with a change on Personalized", async () => {
+    await openForm();
+    await choose("Gain Weight");
+    await openTab("Custom");
+
+    await pressAndroidBack();
+
+    expect(alert).toHaveBeenCalledTimes(1);
+    onForm();
+  });
+});
+
+describe("while a custom goal is saved", () => {
+  it("ignores more taps, typing, the tabs and Back", async () => {
+    let answer: (response: Response) => void = () => {};
+    replies.put.push(() => new Promise<Response>((resolve) => (answer = resolve)));
+    await openCustom();
+    await type("Protein", "100");
+    const user = userEvent.setup();
+
+    await press("Save change");
+    expect(saveButton()).toBeBusy();
+    await press("Save change");
+    await openTab("Personalized");
+    expect(tab("Custom")).toBeSelected();
+    await user.type(field("Protein"), "9");
+    expect(field("Protein")).toHaveDisplayValue("100");
+    await press("Back");
+    await pressAndroidBack();
+    onForm();
+    storeCustom({ protein: 100, fats: 50, carbs: 250 });
+    await act(async () => answer(json(backend.target)));
+
+    await expectProfile("1,850 kcal");
+    expect(saves()).toHaveLength(1);
+    expect(alert).not.toHaveBeenCalled();
+  });
+
+  it("sends one request when Save is tapped twice in the dialog", async () => {
+    await openForm();
+    await choose("Gain Weight");
+    await openTab("Custom");
+    await press("Save change");
+    const buttons = alert.mock.calls[0]?.[2] as { text: string; onPress?: () => void }[];
+    const confirm = buttons.find(({ text }) => text === "Save");
+
+    await act(async () => {
+      confirm?.onPress?.();
+      confirm?.onPress?.();
+    });
+
+    await expectProfile("1,810 kcal");
+    expect(saves()).toHaveLength(1);
+  });
+});
+
+describe("a custom goal and the rest of the app", () => {
+  it("survives a new weight, which the way back to Personalized then uses", async () => {
+    activateCustomGoal();
+    await openProfile();
+    await press("Edit personal information");
+    await fireEvent.changeText(screen.getByLabelText("Weight"), "80.5");
+    await press("Save change");
+    await expectProfile("2,320 kcal");
+    expect(saves()).toEqual([["PATCH", { weight: 80.5 }]]);
+
+    await press("Change your goal");
+    expect(tab("Custom")).toBeSelected();
+    expect(typed()).toEqual(["150", "80", "250"]);
+    expect(summary().getByText("2,320 kcal")).toBeOnTheScreen();
+    expect(saveButton()).toBeDisabled();
+
+    await openTab("Personalized");
+    await press("Save change");
+
+    await expectProfile("1,900 kcal");
+    expect(saves().slice(1)).toEqual([POST]);
+  });
+
+  it("keeps the typed grams when another device saves other ones meanwhile", async () => {
+    activateCustomGoal();
+    await openScreen();
+    await type("Protein", "100");
+    storeCustom({ protein: 200, fats: 100, carbs: 300 });
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: NUTRITION_TARGET_QUERY_KEY });
+      await jest.advanceTimersByTimeAsync(1);
+    });
+
+    expect(typed()).toEqual(["100", "80", "250"]);
+    expect(summary().getByText("2,120 kcal")).toBeOnTheScreen();
   });
 });

@@ -19,9 +19,10 @@ src/
     app-shell/             Root navigator and route guards, drawer menu, placeholder screens
     auth/                  Login, registration, session, token refresh, logout
     dev/                   UI kit gallery (development only)
+    edit-goal/             Edit goal screen: Personalized and Custom goal
     onboarding/            "Set up or skip" offer and the four steps after registration
     profile/               Profile screen, user nutrition profile (age, sex, weight, activity…): data layer, validation and options
-    nutrition-goals/       Daily calorie and macro target: data layer and the "Daily calories" row on Profile
+    nutrition-goals/       Daily calorie and macro target: data layer, validation and the "Daily calories" row on Profile
     dashboard/             Planned: today's totals compared to targets
     meal-analysis/         Planned: photo selection, upload to Cloudinary, AI recognition, scan results
     meals/                 Planned: editing ingredients, deleting meals
@@ -36,22 +37,23 @@ src/
     ui/                    Reusable presentational components
 ```
 
-Feature folders are created when the feature is implemented, not in advance. Only `app-shell`, `auth`, `dev`, `onboarding`, `profile` and `nutrition-goals` exist so far.
+Feature folders are created when the feature is implemented, not in advance. Only `app-shell`, `auth`, `dev`, `edit-goal`, `onboarding`, `profile` and `nutrition-goals` exist so far.
 
 ### Feature module responsibilities
 
-| Feature           | Owns                                                                                                                      | Depends on             |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| `app-shell`       | The root navigator with its route guards, the drawer and its menu, placeholders for screens not built yet                 | auth                   |
-| `dev`             | The `/ui-kit` gallery, including the session debug panel from `auth/dev`                                                  | auth                   |
-| `auth`            | Login/register screens, the session context (is the user signed in?), storing and refreshing tokens, sign-out             | shared                 |
-| `onboarding`      | The offer after registration, and the four steps (also opened by Set Goal), saving all answers with one request           | auth, profile          |
-| `profile`         | The Profile screen, reading and updating the nutrition profile (the backend creates it at registration), the user's email | auth                   |
-| `nutrition-goals` | Calculated recommendations, choosing a target mode, custom targets                                                        | shared                 |
-| `dashboard`       | Today's calories and macros against the target                                                                            | nutrition-goals, meals |
-| `meal-analysis`   | Picking or taking photos, uploading them to Cloudinary, creating the meal, tracking the analysis, showing the result      | auth                   |
-| `meals`           | Editing the ingredients of a meal and deleting it                                                                         | meal-analysis          |
-| `history`         | Listing past days and their meals                                                                                         | meals                  |
+| Feature           | Owns                                                                                                                      | Depends on               |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| `app-shell`       | The root navigator with its route guards, the drawer and its menu, placeholders for screens not built yet                 | auth                     |
+| `dev`             | The `/ui-kit` gallery, including the session debug panel from `auth/dev`                                                  | auth                     |
+| `auth`            | Login/register screens, the session context (is the user signed in?), storing and refreshing tokens, sign-out             | shared                   |
+| `onboarding`      | The offer after registration, and the four steps (also opened by Set Goal), saving all answers with one request           | auth, profile            |
+| `profile`         | The Profile screen, reading and updating the nutrition profile (the backend creates it at registration), the user's email | auth                     |
+| `nutrition-goals` | Calculated recommendations, choosing a target mode, custom targets                                                        | shared                   |
+| `edit-goal`       | The screen that changes the goal: activity level and weight goal, or custom macros                                        | profile, nutrition-goals |
+| `dashboard`       | Today's calories and macros against the target                                                                            | nutrition-goals, meals   |
+| `meal-analysis`   | Picking or taking photos, uploading them to Cloudinary, creating the meal, tracking the analysis, showing the result      | auth                     |
+| `meals`           | Editing the ingredients of a meal and deleting it                                                                         | meal-analysis            |
+| `history`         | Listing past days and their meals                                                                                         | meals                    |
 
 Inside a feature:
 
@@ -100,6 +102,7 @@ src/app/
       diary.tsx             Food Diary
       profile.tsx           Profile: saved data, or "Set Goal" for a default profile (M-24)
     log-out.tsx             "Log out?" confirmation, opened from Profile
+    edit-goal.tsx           Edit the goal: Personalized or Custom, opened from Profile (M-22)
     personal-information.tsx  Edit birth date, sex, weight and height, opened from Profile (M-25)
     set-goal/               The onboarding steps, opened with Set Goal on Profile (M-24)
       _layout.tsx           Stack with its own form draft
@@ -234,7 +237,6 @@ The AI creates the name during the analysis, and the user can change it with `PU
 | Need                                  | Reuse                                                                                                       | Change, made in that task                                                                                                   |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | Dates in Home and Diary               | `localToday`, `daysInMonth`, `compareCalendarDates`, `formatIsoDate` (`features/profile/lib/validation.ts`) | Move to `shared/lib` at the second use. Own month grid, no calendar library                                                 |
-| Edit goal                             | `ACTIVITY_LEVEL_OPTIONS`, `WEIGHT_GOAL_OPTIONS`, `SelectableCard`, icons `gym`, `stat-up`, `stat-down`      | The pattern of `usePersonalInfoForm` and `InfoCard` (M-25); a collapsed row for unselected activity levels                  |
 | Delete profile                        | The `LogOutScreen` layout                                                                                   | One shared confirmation layout                                                                                              |
 | Plate screen, header of the scan flow | `SelectableCard`, `AppHeader` with `onClosePress`                                                           | None                                                                                                                        |
 | Email on the Profile screen (M-24)    | The existing profile query and the target query from M-12                                                   | From `GET /users/me`, use only `email`. Edits already update the other two queries, and a second cached copy could disagree |
@@ -300,7 +302,7 @@ The forms use React Hook Form with the Zod schemas in `lib/validation.ts`. The p
   - Any other failure (5xx, network, timeout) keeps the user and every answer on step 4 with the message above Continue; Continue retries, and "Skip for now" finishes onboarding without a request. A 500 from an extreme profile (BE-03) saves nothing, because profile and target are updated in one transaction, so retrying the same answers is safe. These error texts and the Skip button aren't designed in Figma `[U]`.
 - Screens use `FormScreenLayout` (`shared/ui`, moved from `auth` because two features need it) with its step indicator. The date has three equal number fields (MM, DD, YYYY as in Figma) that move the focus forward when a part is full; messages appear once the date is complete or after the user leaves a field, so a disabled Continue always comes with a reason.
 
-- Steps 3 and 4 (M-08) show one full-width selectable card per option, as a radio group, with Continue pinned to the bottom (`FormScreenLayout` `footer`, 16 above the safe area). The options and their Figma titles and descriptions live in `features/profile/lib/options.ts`, because Edit goal (M-22) uses them too; "Highly active" stores `VERY_ACTIVE` (Figma's "Highly activeely active" is a typo, DS-05). **Illustrations:** each card shows its Figma bitmap (the `image 3` layer inside the `Imagen/activity` / `Imagen/calorie target` instances), exported at 1x into `assets/illustrations/` and listed per option in `options.ts`. `OptionCards` puts it in a 62×79 slot, centered and not clipped, left of the text; `SelectableCard` with `mediaPosition="start"` then uses Figma's 12 left padding and 11 to the text (text at 85). The same picture in both states; it is decorative for screen readers. Only 1x files exist so far: adding `name@2x.png` / `name@3x.png` next to them sharpens them on dense screens without code changes.
+- Steps 3 and 4 (M-08) show one full-width selectable card per option, as a radio group, with Continue pinned to the bottom (`FormScreenLayout` `footer`, 16 above the safe area). The options and their Figma titles and descriptions live in `features/profile/lib/options.ts`, because Edit goal (M-22) uses them too; "Highly active" stores `VERY_ACTIVE` (Figma's "Highly activeely active" is a typo, DS-05). **Illustrations:** each card shows its Figma bitmap (the `image 3` layer inside the `Imagen/activity` / `Imagen/calorie target` instances), exported at 1x into `assets/illustrations/` and listed per option in `options.ts`. `OptionIllustrationSlot` (`features/profile/components`) puts it in a 62×79 slot, centered and not clipped, left of the text; `SelectableCard` with `mediaPosition="start"` then uses Figma's 12 left padding and 11 to the text (text at 85). The same picture in both states; it is decorative for screen readers. Only 1x files exist so far: adding `name@2x.png` / `name@3x.png` next to them sharpens them on dense screens without code changes.
 - Android device check of saving (M-09, 2026-12-18, by the developer, local backend): the success path passed. After all four steps, Continue finished onboarding and opened Scan Food. `GET /nutrition-profile` returned all six answers as entered (`2000-01-01`, `FEMALE`, 199, 60, `VERY_ACTIVE`, `GAIN_WEIGHT`), and `GET /nutrition-target` returned recalculated `RECOMMENDED` values (3081 kcal, 424 g carbs, 154 g protein, 86 g fat; `MIFFLIN_ST_JEOR`, `BASIC`). **Not yet checked on a device** (only covered by the screen tests): the failure message with retry and "Skip for now", a backend field error going back to its step, taps and Back while saving, and Back after finishing. iOS is pending QA.
 - Android device check of steps 3 and 4 (2026-12-17, by the developer): the activity level and weight goal screens with the Figma look show all 7 illustrations correctly and the layout looks right. Steps 1 and 2 in their new look were checked the same day. iOS is still to check.
 - Android device check (2026-12-16, Expo Go): steps 1 and 2 open from "Start setup (dev)"; date entry with the forward focus move, validation, sex selection, weight and height work; Back and Continue keep every answer, also after returning to the entry. iOS is pending QA.
@@ -328,7 +330,7 @@ The forms use React Hook Form with the Zod schemas in `lib/validation.ts`. The p
 - **Set Goal reuses the onboarding steps** under `(app)/set-goal`. The `(onboarding)` group can't be opened from Profile, because its guard is closed after onboarding, and reopening it would send the user back there after a restart. Set Goal never touches `needsOnboarding`. It starts empty, has no skip button, and Back on step 1 returns to Profile.
 - **Lost answers (Set Goal only).** The backend commits before it writes its answer, so a network error, a timeout, an unreadable answer or a 500 doesn't prove that nothing was saved (`isSaveUncertain`; only 400, 401 and 404 do). The app then loads the profile once, for at most 10 seconds (`useCheckProfileSaved`). If `isDefault` is `false` and all six values equal the sent ones (`isProfileSaved`), the save counts as done. Otherwise the user stays on step 4 with the answers, and Continue saves again. The check never repeats by itself.
 - **Known limit:** a timeout doesn't stop the request on the backend. If the user changes an answer after an uncertain save, a very late first request could overwrite the newer answers. Since `b0f83d8` the backend's profile has a version, so of two saves that overlap the second one fails; but the API doesn't return the version, so an old save that starts after the newer one has finished still wins. Sending the same answers again is always safe. Registration and Personal information have the same limit. The fix belongs in the backend.
-- **Not built yet:** the pencil on "Your goal" (M-22) and "Delete Account" (M-23).
+- **Not built yet:** "Delete Account" (M-23).
 - **Design source:** `992:2312` was read from Figma on 2026-12-26. For `1832:5844` the texts, sizes and gaps come from layout data of 2026-12-14, because the Figma MCP call limit was reached; its text colors aren't confirmed yet `[U]`.
 
 ### Personal information (M-25)
@@ -340,6 +342,23 @@ The forms use React Hook Form with the Zod schemas in `lib/validation.ts`. The p
 - **Calories:** the backend recalculates a recommended target in the same transaction, and the app reloads it. A birth date changes it only when the age in years changes. A custom target stays as it is.
 - **Design source:** `1036:2950` was read from Figma on 2026-12-29 (labels H4 in #2F3232; sex options 44 tall with button text). `1030:2825`, the same screen with a disabled button, was read only as layer data. Not compared on a device yet. Known differences: input text is 16 as in all our fields, Figma shows 15; the date fields are 9 apart instead of 8.
 
+### Edit goal (M-22)
+
+- **Own feature.** The screen needs the profile and the target. `features/edit-goal` uses both `profile` and `nutrition-goals`, so these two stay independent. It opens with the pencil on "Your goal", on the tab of the active goal. A default profile goes back to Profile.
+- **One stored goal, two drafts.** The backend stores one target per user. Both tabs keep what the user entered while the screen is open, but a save covers only the shown tab. If the other tab has a draft, the app asks "Save this goal only?" first. Leaving asks "Discard changes?" when either tab has a draft (`useConfirmLeave`). Changing the tab sends nothing.
+
+  | Active goal           | Save on      | Requests                                                                                                     |
+  | --------------------- | ------------ | ------------------------------------------------------------------------------------------------------------ |
+  | Recommended           | Personalized | `PATCH /nutrition-profile` with the changed fields; the backend recalculates, and the app reloads the target |
+  | Custom                | Personalized | The `PATCH` if something changed, then `POST /nutrition-target/recommendations`                              |
+  | Recommended or custom | Custom       | `PUT /nutrition-target/custom`; the profile stays as it is                                                   |
+
+- **`PATCH` before `POST`:** a failure in between leaves the custom goal complete. The message says what was saved, and the next save sends only the `POST`.
+- **Custom** starts with the custom grams or, without a custom goal, with the recommended ones. Drafts are compared as numbers ("0100" isn't a change of 100); invalid text always is one and stays as typed. The app calculates the total itself (`getCustomKcal`, the backend's formula), because the user needs it before saving. This is the only exception to "don't recompute calories". It can differ by a few kcal from the recommended calories, whose grams are rounded. Outside 800–8000 kcal, Save is disabled: the backend would answer with a 500 (BE-03).
+- **Lost answers** are checked once per request, as in Set Goal. A custom goal counts as saved only if the mode is `CUSTOM` and all three grams match; a recalculation if the mode is `RECOMMENDED`. Without a confirmation nobody knows which goal is active, so both tabs can be saved again, and Personalized then always sends the `POST`. No save is repeated without a tap; only a request refused with a 401 is sent again after the token refresh. After 10 seconds a line explains the wait.
+- **Known limit:** the last save wins, also over a newer one from another device, and a very late old request can win over a newer one. The API doesn't return the version, so the fix belongs in the backend (see "Profile and Set Goal").
+- **Design source:** PNG exports of `2039:5715` and `2066:5887` from 2026-12-30, and values of `2066:5887` read from Figma on the same day. The second heading is "Goal", because Figma repeats "Activity level". Errors, dialogs, the wait and all captions but "Your daily calorie target" aren't designed `[U]`. Known differences on Custom: input text 16 and labels 8 above the fields, as in all our fields; Figma has 15 and 4.
+
 ### Onboarding state (M-06)
 
 - `AuthProvider` also holds `needsOnboarding`, "the set-up offer after registration is still open", and `finishOnboarding()`. It keeps the flag in the same state value as `status`, so the guards switch in one render and Scan Food never flashes before the offer.
@@ -347,7 +366,7 @@ The forms use React Hook Form with the Zod schemas in `lib/validation.ts`. The p
 - At startup the flag is read only together with a token; a flag without a token is removed. A failure reading it counts as "no onboarding", so storage problems never lock the user out of the app.
 - Finishing or skipping sends no request. The backend has no onboarding state: registration creates a default profile and returns only tokens, and the profile's `isDefault` field (BE-01, in the backend since `ab596c5`) only decides which Profile design is shown and later the reminder on Home (M-11), never this guard: it stays `true` for users who skipped, so they would be sent back to onboarding at every start.
 - Android device check (2026-12-16, Expo Go): registration opens the onboarding entry, killing and reopening the app keeps it, "Continue to the app" opens Home and doesn't come back after a restart, logout and login open Home, and two token refreshes during onboarding kept the user in onboarding. iOS is pending QA.
-- Known limits: after an Android reinstall, on another phone, or when the registration response is lost, the offer doesn't come back. On iOS a reinstall may keep the SecureStore session and flag. While the profile is still the default, the user can set a goal with "Set Goal" on Profile (M-24); editing a saved goal isn't built yet (M-22).
+- Known limits: after an Android reinstall, on another phone, or when the registration response is lost, the offer doesn't come back. On iOS a reinstall may keep the SecureStore session and flag. While the profile is still the default, the user can set a goal with "Set Goal" on Profile (M-24); a saved goal is changed with the pencil on "Your goal" (M-22).
 
 ### Refresh rules (`src/shared/api/client.ts`)
 

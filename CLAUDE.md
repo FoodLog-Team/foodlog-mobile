@@ -19,7 +19,8 @@ src/
   app/              Routes only (Expo Router). Thin: compose feature screens, no logic.
   features/<name>/  Built: app-shell (root navigator, route guards, drawer), auth, onboarding,
                     profile (Profile, personal information, data layer, validation), nutrition-goals
-                    (data layer, the calories row on Profile), dev (UI kit).
+                    (data layer, validation, the calories row on Profile), edit-goal (Edit goal
+                    screen, uses profile and nutrition-goals), dev (UI kit).
                     Planned: dashboard, meal-analysis, meals, history.
                     Created when the feature is built.
     api/            Request functions + response types for this domain's endpoints
@@ -71,7 +72,7 @@ A task plan names what it reuses, and gives a reason for each new shared compone
 - Endpoint functions live in `features/<name>/api/`. Type their requests and responses from the real backend DTOs (`foodlog-backend/src/main/java/.../dto`). Never invent endpoints or fields. If the backend lacks something, write that down and ask. A field the backend team has only agreed to isn't available: read the real DTO first.
 - Base URL comes from `EXPO_PUBLIC_API_URL` and includes the `/api` context path.
 - Every failed request is an `ApiError` (`kind`, `status`, `fieldErrors`). Show text with `getErrorMessage(error)`, and map `fieldErrors` onto form fields.
-- The backend is the source of truth for nutrition data and calculations. Display what it returns; don't recompute calories or macros on the client.
+- The backend is the source of truth for nutrition data and calculations. Display what it returns; don't recompute calories or macros on the client. The only exception is the live total of a custom goal (`getCustomKcal`), which the user needs before saving.
 - The access token is stored only through `sessionStore` / `tokenStorage` (SecureStore). Never put tokens in AsyncStorage, logs or query keys.
 - The client attaches the token and refreshes it. Don't handle 401s or refreshes in features. Before changing auth, read docs/ARCHITECTURE.md, "Authentication": parallel refreshes revoke every session, and the refresh cookie check on iOS is still open.
 

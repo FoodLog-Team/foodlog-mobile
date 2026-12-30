@@ -1,6 +1,6 @@
 import { Redirect, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { Alert, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import type { NutritionTarget } from "@/features/nutrition-goals/api/types";
@@ -17,10 +17,13 @@ import { FormScreenLayout } from "@/shared/ui/form-screen-layout";
 import { LoadingView } from "@/shared/ui/loading-view";
 
 import { CalorieSummary } from "../components/calorie-summary";
+import { CustomGoalFields } from "../components/custom-goal-fields";
+import { GoalTabs } from "../components/goal-tabs";
 import { PersonalizedGoalFields } from "../components/personalized-goal-fields";
 import { useEditGoal } from "../hooks/use-edit-goal";
 
 const SLOW_SAVE_MS = 10_000;
+const SAVED_CAPTION = "Your daily calorie target";
 
 /**
  * Edit goal (M-22), opened with the pencil on "Your goal". A default profile goes back to Profile,
@@ -56,22 +59,46 @@ export function EditGoalScreen() {
 }
 
 /**
- * Figma `2039:5715`, measured in its PNG export of 2026-12-30 [C]. It has no title. The tabs under
- * the calorie box come with the Custom goal. Error, saving and leave states aren't designed [U];
- * the texts are approved.
+ * Figma `2039:5715` (Personalized) and `2066:5887` (Custom), measured in their PNG exports of
+ * 2026-12-30 [C]. They have no title. Error, saving and leave states, the question about the other
+ * tab and all captions but "Your daily calorie target" aren't designed [U]; the texts are approved.
  */
 function EditGoalForm({ profile, target }: { profile: NutritionProfile; target: NutritionTarget }) {
   const router = useRouter();
-  const { personalized, setPersonalized, canSave, hasUnsavedChanges, save, busy, errorMessage } =
-    useEditGoal(profile, target);
+  const {
+    tab,
+    changeTab,
+    personalized,
+    setPersonalized,
+    custom,
+    isShownGoalSaved,
+    canSave,
+    hasUnsavedChanges,
+    hasOtherDraft,
+    save,
+    busy,
+    errorMessage,
+  } = useEditGoal(profile, target);
   const allowLeaving = useConfirmLeave({ hasUnsavedChanges, busy });
   const takesLong = useTakesLong(busy);
 
-  const onSave = async () => {
+  const saveAndClose = async () => {
     if (await save()) {
       allowLeaving();
       router.dismissTo("/profile");
     }
+  };
+
+  const onSave = () => {
+    if (!hasOtherDraft) {
+      void saveAndClose();
+      return;
+    }
+    const otherTab = tab === "custom" ? "Personalized" : "Custom";
+    Alert.alert("Save this goal only?", `Your changes on the ${otherTab} tab won't be saved.`, [
+      { text: "Keep editing", style: "cancel" },
+      { text: "Save", onPress: () => void saveAndClose() },
+    ]);
   };
 
   return (
@@ -96,24 +123,38 @@ function EditGoalForm({ profile, target }: { profile: NutritionProfile; target: 
               Still saving. This is taking longer than usual.
             </AppText>
           ) : null}
-          <Button
-            label="Save change"
-            disabled={!canSave}
-            loading={busy}
-            onPress={() => void onSave()}
-          />
+          <Button label="Save change" disabled={!canSave} loading={busy} onPress={onSave} />
         </View>
       }
     >
       {/* No edits while saving: they wouldn't be part of the running request. */}
       <View className="gap-6" pointerEvents={busy ? "none" : "auto"}>
-        <CalorieSummary
-          kcal={target.kcal}
-          caption={
-            canSave ? "Current saved target. Save to recalculate." : "Your daily calorie target"
-          }
-        />
-        <PersonalizedGoalFields value={personalized} onChange={setPersonalized} />
+        {tab === "custom" ? (
+          <CalorieSummary
+            kcal={custom.kcal}
+            caption={
+              custom.isOutOfRange
+                ? "Your total must be between 800 and 8,000 kcal."
+                : isShownGoalSaved
+                  ? SAVED_CAPTION
+                  : "Calculated total. Save to make it your target."
+            }
+            isError={custom.isOutOfRange}
+          />
+        ) : (
+          <CalorieSummary
+            kcal={target.kcal}
+            caption={
+              isShownGoalSaved ? SAVED_CAPTION : "Current saved target. Save to recalculate."
+            }
+          />
+        )}
+        <GoalTabs value={tab} onChange={changeTab} />
+        {tab === "custom" ? (
+          <CustomGoalFields control={custom.control} messageFor={custom.messageFor} />
+        ) : (
+          <PersonalizedGoalFields value={personalized} onChange={setPersonalized} />
+        )}
       </View>
     </FormScreenLayout>
   );
