@@ -1,7 +1,6 @@
 import { View } from "react-native";
 
 import type { ActivityLevel, WeightGoal } from "@/features/profile/api/types";
-import { OptionIllustrationSlot } from "@/features/profile/components/option-illustration";
 import {
   ACTIVITY_LEVEL_OPTIONS,
   getOptionTitle,
@@ -9,6 +8,7 @@ import {
 } from "@/features/profile/lib/options";
 import { AppText } from "@/shared/ui/app-text";
 import { Icon, type IconName } from "@/shared/ui/icon";
+import { OptionIllustrationSlot } from "@/shared/ui/option-illustration";
 import { SelectableCard } from "@/shared/ui/selectable-card";
 
 export interface PersonalizedGoal {

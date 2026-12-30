@@ -1,9 +1,9 @@
 import { Controller } from "react-hook-form";
 import { View } from "react-native";
 
-import { OptionIllustrationSlot } from "@/features/profile/components/option-illustration";
 import type { ProfileOption } from "@/features/profile/lib/options";
 import { AppText } from "@/shared/ui/app-text";
+import { OptionIllustrationSlot } from "@/shared/ui/option-illustration";
 import { SelectableCard } from "@/shared/ui/selectable-card";
 
 import { useOnboardingForm } from "./onboarding-form-provider";

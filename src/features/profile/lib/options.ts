@@ -1,4 +1,4 @@
-import type { ImageSourcePropType } from "react-native";
+import type { OptionIllustration } from "@/shared/ui/option-illustration";
 
 import type { ActivityLevel, Sex, WeightGoal } from "../api/types";
 
@@ -14,12 +14,6 @@ import type { ActivityLevel, Sex, WeightGoal } from "../api/types";
  * `Imagen/calorie target` instance, exported from Figma at 1x into `assets/illustrations`. Its
  * size is the exported bitmap's size (Figma: Sedentary 65.44×51.67, Lightly active 40.74×81.49).
  */
-export interface OptionIllustration {
-  source: ImageSourcePropType;
-  width: number;
-  height: number;
-}
-
 export interface ProfileOption<TValue extends string> {
   value: TValue;
   title: string;

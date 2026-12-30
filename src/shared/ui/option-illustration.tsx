@@ -1,6 +1,10 @@
-import { Image, View } from "react-native";
+import { Image, View, type ImageSourcePropType } from "react-native";
 
-import type { OptionIllustration } from "../lib/options";
+export interface OptionIllustration {
+  source: ImageSourcePropType;
+  width: number;
+  height: number;
+}
 
 /**
  * Figma's illustration slot (`Imagen/activity`, `Imagen/calorie target`): 62×79 with the bitmap
