@@ -36,8 +36,7 @@ interface ProfileScreenProps {
  *   default values are never shown as the user's own.
  *
  * Header, email and Log out are the same in both and also work while the profile loads or fails.
- * The pencil on "Your goal" (M-22) and Delete Account (M-23) aren't built yet and therefore not
- * shown.
+ * Delete Account (M-23) isn't built yet and therefore not shown.
  */
 export function ProfileScreen({ dailyCalories }: ProfileScreenProps) {
   const navigation = useNavigation();
@@ -81,7 +80,13 @@ function ProfileCards({
 
   return (
     <>
-      <InfoCard title="Your goal">
+      <InfoCard
+        title="Your goal"
+        edit={{
+          accessibilityLabel: "Change your goal",
+          onPress: () => router.push("/edit-goal"),
+        }}
+      >
         <InfoRow label="Goal" value={getOptionTitle(WEIGHT_GOAL_OPTIONS, profile.weightGoal)} />
         <InfoRow
           label="Activity level"

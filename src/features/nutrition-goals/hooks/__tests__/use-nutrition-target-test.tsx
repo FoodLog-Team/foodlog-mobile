@@ -13,6 +13,7 @@ import {
 import type { NutritionTarget } from "../../api/types";
 import {
   useCalculateRecommendedTargetMutation,
+  useCheckTargetSaved,
   useNutritionTargetQuery,
   useSaveCustomTargetMutation,
 } from "../use-nutrition-target";
@@ -170,4 +171,45 @@ it("sends the entered macros", async () => {
   await actAndNotify(() => result.current.mutateAsync(MACROS));
 
   expect(mockedSaveCustom).toHaveBeenCalledWith(MACROS);
+});
+
+describe("useCheckTargetSaved", () => {
+  async function check(isSaved: (target: NutritionTarget) => boolean) {
+    const { queryClient, wrapper, cached } = setup();
+    queryClient.setQueryData(NUTRITION_TARGET_QUERY_KEY, OLD);
+    mockedGet.mockClear();
+    const { result } = await renderHook(() => useCheckTargetSaved(), { wrapper });
+    let saved: boolean | undefined;
+    await act(async () => {
+      saved = await result.current(isSaved);
+    });
+    return { saved, cached };
+  }
+
+  it("loads the target once, with its own time limit, and lets the caller decide", async () => {
+    mockedGet.mockResolvedValue(CUSTOM);
+
+    const { saved, cached } = await check((target) => target.targetMode === "CUSTOM");
+
+    expect(saved).toBe(true);
+    expect(mockedGet).toHaveBeenCalledTimes(1);
+    expect(mockedGet).toHaveBeenCalledWith(expect.any(AbortSignal), 10_000);
+    expect(cached()).toEqual(CUSTOM);
+  });
+
+  it("doesn't confirm a target the caller rejects", async () => {
+    mockedGet.mockResolvedValue(CUSTOM);
+
+    expect((await check((target) => target.targetMode === "RECOMMENDED")).saved).toBe(false);
+  });
+
+  it("doesn't confirm anything when the check fails, and asks only once", async () => {
+    mockedGet.mockRejectedValue(new ApiError({ kind: "network", message: "offline" }));
+
+    const { saved, cached } = await check(() => true);
+
+    expect(saved).toBe(false);
+    expect(mockedGet).toHaveBeenCalledTimes(1);
+    expect(cached()).toEqual(OLD);
+  });
 });

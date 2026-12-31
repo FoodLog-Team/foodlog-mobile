@@ -91,6 +91,8 @@ const themes = {
     onPrimaryDisabled: renderedPrimitives.gray5,
     /** Active drawer item, active radio and tab [C]. */
     accent: primitives.primary80,
+    /** Text and line of the active underlined tab, Edit goal `2066:5887` [C]. */
+    tabActive: primitives.primary90,
     /** Fill of cards and secondary buttons [C]. */
     card: renderedPrimitives.grayCard,
     /** Selected card fill and pressed secondary button fill: the kit renders #CDD5D5 [C]. */

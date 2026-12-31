@@ -1,8 +1,9 @@
 import { Controller } from "react-hook-form";
-import { Image, View } from "react-native";
+import { View } from "react-native";
 
-import type { OptionIllustration, ProfileOption } from "@/features/profile/lib/options";
+import type { ProfileOption } from "@/features/profile/lib/options";
 import { AppText } from "@/shared/ui/app-text";
+import { OptionIllustrationSlot } from "@/shared/ui/option-illustration";
 import { SelectableCard } from "@/shared/ui/selectable-card";
 
 import { useOnboardingForm } from "./onboarding-form-provider";
@@ -15,25 +16,6 @@ interface OptionCardsProps<TValue extends string> {
   accessibilityLabel: string;
   /** The backend's message for this choice after a failed save (M-09), shown under the cards. */
   error?: string;
-}
-
-/**
- * Figma's illustration slot (`Imagen/activity`, `Imagen/calorie target`): 62×79 with the bitmap
- * centered and not clipped, so the slightly larger pictures overflow it as in Figma. The same
- * picture in both states. Decorative: the card's label already says what it is.
- */
-function OptionIllustrationSlot({ illustration }: { illustration: OptionIllustration }) {
-  return (
-    <View className="h-[79px] w-[62px] items-center justify-center" testID="option-illustration">
-      <Image
-        source={illustration.source}
-        style={{ width: illustration.width, height: illustration.height }}
-        resizeMode="contain"
-        accessible={false}
-        accessibilityIgnoresInvertColors
-      />
-    </View>
-  );
 }
 
 /**

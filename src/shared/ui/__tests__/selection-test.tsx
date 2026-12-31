@@ -73,6 +73,24 @@ describe("SelectableCard look", () => {
     expect(classesOf("Female")).not.toContain("border-selected-line");
   });
 
+  // Figma 2039:5715, Edit goal: a closed activity level and a weight goal.
+  it("is a 48 tall row with the title on the left, or a 72 tall tile with a centered one", async () => {
+    const { rerender } = await render(
+      <SelectableCard title="Sedentary" size="row" selected={false} />,
+    );
+    expect(classesOf("Sedentary")).toEqual(expect.arrayContaining(["min-h-input", "p-3"]));
+    expect(screen.getByText("Sedentary").props.className).toContain("text-h4");
+    expect(screen.getByText("Sedentary").props.className).not.toContain("text-center");
+
+    await rerender(<SelectableCard title="Gain Weight" size="tile" selected />);
+    expect(classesOf("Gain Weight")).toEqual(
+      expect.arrayContaining(["min-h-[72px]", "bg-selected", "border-selected-line"]),
+    );
+    expect(screen.getByText("Gain Weight").props.className).toContain("text-h4");
+    expect(screen.getByText("Gain Weight").props.className).toContain("text-content-secondary");
+    expect(screen.getByText("Gain Weight").props.className).toContain("text-center");
+  });
+
   it("shows the title as H4 and the description as body text on full-width cards", async () => {
     await render(
       <SelectableCard title="Lose Weight" description="Reduce your weight." selected={false} />,

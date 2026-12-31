@@ -1,10 +1,10 @@
-import { Redirect, usePreventRemove, useRouter } from "expo-router";
-import { useState } from "react";
+import { Redirect, useRouter } from "expo-router";
 import { Controller } from "react-hook-form";
-import { Alert, View } from "react-native";
+import { View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { getErrorMessage } from "@/shared/api/errors";
+import { useConfirmLeave } from "@/shared/hooks/use-confirm-leave";
 import { AppHeader } from "@/shared/ui/app-header";
 import { AppText } from "@/shared/ui/app-text";
 import { Button } from "@/shared/ui/button";
@@ -56,30 +56,10 @@ function PersonalInfoForm({ profile }: { profile: NutritionProfile }) {
   const router = useRouter();
   const { control, messageFor, hasUnsavedChanges, canSave, save, busy, errorMessage } =
     usePersonalInfoForm(profile);
-  const [leaving, setLeaving] = useState(false);
-
-  // Covers every way out: header arrow, Android Back, iOS swipe and navigation from code. The
-  // route guards are exempt, so a session that ends opens Welcome without asking.
-  const allowLeaving = usePreventRemove(!leaving && (busy || hasUnsavedChanges), ({ repeat }) => {
-    if (busy) {
-      return;
-    }
-    Alert.alert("Discard changes?", "Your changes haven't been saved.", [
-      { text: "Keep editing", style: "cancel" },
-      {
-        text: "Discard",
-        style: "destructive",
-        onPress: () => {
-          setLeaving(true);
-          repeat();
-        },
-      },
-    ]);
-  });
+  const allowLeaving = useConfirmLeave({ hasUnsavedChanges, busy });
 
   const onSave = async () => {
     if (await save()) {
-      setLeaving(true);
       allowLeaving();
       router.dismissTo("/profile");
     }

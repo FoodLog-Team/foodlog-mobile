@@ -51,6 +51,7 @@ const toneClasses: Record<TextTone, string> = {
   onPrimary: "text-on-primary",
   onPrimaryDisabled: "text-on-primary-disabled",
   accent: "text-accent",
+  tabActive: "text-tab-active",
   card: "text-card",
   selected: "text-selected",
   selectedLine: "text-selected-line",

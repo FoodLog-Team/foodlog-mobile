@@ -12,9 +12,15 @@ const CALCULATION: NutritionTargetCalculationRequest = {
   calculationType: "BASIC",
 };
 
-/** GET /nutrition-target: the saved target (always exists after registration). */
-export function getNutritionTarget(signal?: AbortSignal): Promise<NutritionTarget> {
-  return apiRequest<NutritionTarget>("/nutrition-target", { signal });
+/**
+ * GET /nutrition-target: the saved target (always exists after registration). `timeoutMs` replaces
+ * the client's default timeout.
+ */
+export function getNutritionTarget(
+  signal?: AbortSignal,
+  timeoutMs?: number,
+): Promise<NutritionTarget> {
+  return apiRequest<NutritionTarget>("/nutrition-target", { signal, timeoutMs });
 }
 
 /**
