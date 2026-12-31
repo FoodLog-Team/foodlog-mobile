@@ -165,6 +165,8 @@ describe("requests that overlap a save", () => {
     await act(async () => {
       await result.current.update.mutateAsync(ANSWERS);
     });
+    // TanStack tells components about new data in a later timer tick, which `act` doesn't await.
+    await waitFor(() => expect(result.current.query.data).toEqual(PROFILE));
     await act(async () => {
       oldProfile.resolve(DEFAULT_PROFILE);
       oldTarget.resolve({ kcal: 1 });
